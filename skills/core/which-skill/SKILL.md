@@ -65,6 +65,7 @@ The Library column says which library folder holds the skill.
 | Which file handles an endpoint (API map) | `api-map` | core |
 | Where a user-facing feature lives in the code | `feature-map` | core |
 | How a business process runs end to end, or what a large task touches | `business-flow` | core |
+| Hand a large task to the team and get a report back | `office` | core |
 
 ### Finishing and reviewing a change
 

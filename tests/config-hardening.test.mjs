@@ -39,6 +39,6 @@ test("init recognises existing evidence ignore lines in their common spellings",
 		const dir = tempDir("stack-agent-gi-");
 		write(dir, ".gitignore", line + "\n");
 		runNode(path.join(repoRoot, "scripts/init.mjs"), [dir]);
-		assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), line + "\n", line);
+		assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), line + "\n.stack-agent/office/\n", line);
 	}
 });

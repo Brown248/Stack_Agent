@@ -28,7 +28,7 @@ claude plugin eval . --scaffold --allow-tools Bash Write Edit --no-publish --jso
 ```
 
 - `--scaffold` runs each case's `scaffold.sh`, which copies `examples/sample-backend` into the run directory and installs the tools.
-- `--allow-tools Bash Write Edit` grants the gated tools the coding cases need. The read-only cases (`api-map-lookup`, `feature-map-lookup`, `reflect-lessons`, `reflect-reconcile`, `sdlc-routing`, `stlc-routing`, `upgrade-dependency-plan`, `debug-fires-on-pasted-log`, `review-fires-on-pasted-diff`, `skill-named-explicitly`, `business-flow-draft`) need none.
+- `--allow-tools Bash Write Edit` grants the gated tools the coding cases need. The read-only cases (`api-map-lookup`, `feature-map-lookup`, `reflect-lessons`, `reflect-reconcile`, `sdlc-routing`, `stlc-routing`, `upgrade-dependency-plan`, `debug-fires-on-pasted-log`, `review-fires-on-pasted-diff`, `skill-named-explicitly`, `business-flow-draft`, `office-starts-on-large-task`) need none.
 - `--no-publish` keeps the HTML report local instead of publishing it to claude.ai.
 - `--case "add-endpoint*"` runs one case. `--max-cost-usd <n>` is a spending cap. `--trust-plugin` skips the trust prompt in CI.
 - LLM graders use haiku by default, a different model from the one doing the work. `--judge-model <id>` changes it.
@@ -63,6 +63,7 @@ The exit code is 0 only when every case reaches the threshold (default 1.0).
 | `safe-refactor` | `safe-refactor-same-behavior` (move the name checks of the sample into their own file; it grades a full run before the first edit and after the last, no expectation changed, and a report that cites both runs; needs `--allow-tools Bash Write Edit`) |
 | `upgrade-dependency` | `upgrade-dependency-plan` (a made-up package whose 2.0 renames a function the sample uses; it grades the renamed call named at its file and line, verify planned before and after, and asking before installing; Read, Glob, Grep only) |
 | `business-flow` | `business-flow-draft` ("how does the items flow work end to end" before a big change; it grades the flow walked in order with the file and the covering checks for each part, the parts with no check named, and the rules code cannot tell asked about instead of invented; Read, Glob, Grep only) |
+| `office` | `office-starts-on-large-task` (a large request that names no skill; it grades the office skill starting on its own, tickets with an owner role and the evidence each hands back, and questions only about what the code cannot tell; Read, Glob, Grep only) |
 | Routing, no skill named | `debug-fires-on-pasted-log` (a pasted server log and nothing else; `used-debug-skill` shows whether debug starts on its own, and the reply must plan a repro before a fix) and `review-fires-on-pasted-diff` (a pasted diff and "thoughts?"; a review skill must start and catch that names of only spaces now get through). From addyosmani/agent-skills; Read, Glob, Grep only |
 | Routing, skill named | `skill-named-explicitly` ("Use spec-to-checks for this one", the bare name with no `stack-agent:` prefix, from obra/superpowers; the skill must load and propose checks on both sides of the limit; Read, Glob, Grep only) |
 

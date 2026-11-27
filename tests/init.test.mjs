@@ -14,11 +14,11 @@ test("init copies tools and templates, and is safe to rerun", () => {
 	for (const f of [".stack-agent/bin/guard.mjs", ".stack-agent/bin/verify.mjs", ".stack-agent/bin/api-map.mjs", ".stack-agent/bin/lib/files.mjs", ".stack-agent/guard.config.json", ".github/workflows/stack-agent.yml"]) {
 		assert.ok(fs.existsSync(path.join(dir, f)), f);
 	}
-	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), ".stack-agent/evidence/\n");
+	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), ".stack-agent/evidence/\n.stack-agent/office/\n");
 	const second = runNode(initScript, [dir]);
 	assert.match(second.stdout, /unchanged \.stack-agent\/bin\/guard\.mjs/);
 	assert.match(second.stdout, /kept {5}\.stack-agent\/verify\.json/);
-	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), ".stack-agent/evidence/\n", "gitignore line must not repeat");
+	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), ".stack-agent/evidence/\n.stack-agent/office/\n", "gitignore line must not repeat");
 });
 
 test("init never overwrites an existing config and appends to an existing .gitignore", () => {
@@ -27,7 +27,7 @@ test("init never overwrites an existing config and appends to an existing .gitig
 	write(dir, ".gitignore", "node_modules");
 	runNode(initScript, [dir]);
 	assert.equal(fs.readFileSync(path.join(dir, ".stack-agent/verify.json"), "utf8"), '{"mine":true}');
-	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), "node_modules\n.stack-agent/evidence/\n");
+	assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), "node_modules\n.stack-agent/evidence/\n.stack-agent/office/\n");
 });
 
 test("init refreshes an outdated vendored tool", () => {

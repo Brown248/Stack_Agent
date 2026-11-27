@@ -46,6 +46,8 @@ Ideas from the original talks that were left out (auto-merge, browser control, c
 
 ## A skill that designs a team of agents for a domain
 
+**Changed, 2026-11-27.** The owner asked for an office: a team of agents that takes work, talks among itself, and reports back. It is built without the reasons below: the team is fixed and ships with the plugin (reviewed, tested, and measured like every skill), a project changes only which files each role owns and which roles are on (`.stack-agent/team.md`), and the rules hold whatever the agents write, because hooks refuse edits outside a role's area and `office.mjs` refuses a ticket marked done without evidence. Generating new agents per project is still out of scope.
+
 - **Source:** revfactory/harness (Apache 2.0): "build a harness for this project" generates agent definitions, skills, and an orchestrator in six team patterns, with a skill to evolve them.
 - **Why not:** Stack Agent gives the same fixed rules, checks, and skills to every project, and the point of a template is that the checks hold whatever the agents are. A generated team is new, unreviewed instructions per project, and its published gain is the author's own measurement on 15 tasks.
 - **Instead:** presets with a `.stack-agent/` of rules the project edits, three read-only agents (`reviewer`, `judge`, `finding-verifier`), and `reflect` / `mine-corrections` to change a skill with a person's approval. Its test for a skill's description was taken (`skill-routing`).

@@ -848,6 +848,25 @@ The owner pasted a link to alexknowshtml/claude-auto-handoff (MIT, 0.8.6). It is
 
 **Tests.** `tests/imported-skills.test.mjs`, which read the notice, is now `tests/skill-rules.test.mjs`: the risky skills still wait for the user, every Skill tool call names a skill that exists, the guide lists each skill in its real library, and no skill file names another collection or carries a credit block.
 
+## The office: a fixed team of agents (2026-11-27)
+
+**The ask.** The owner wanted an office: a team of agents by role that starts on its own when handed work or installed in a project, adapts to the project, talks among itself, and reports results.
+
+**Facts it rests on (Claude Code docs, read 2026-11-27).** When a subagent or in-process teammate calls a tool, plugin PreToolUse hooks fire and the input carries `agent_type`; a hook can deny the call with a reason the agent sees. Plugin agents can limit their tools but cannot carry their own hooks or permission mode. Agent teams, where teammates message each other directly, are experimental (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), run only in interactive sessions, cannot nest, and do not apply an agent's `skills` front matter; the docs do not say whether plugin hooks fire for teammates.
+
+**What was built.**
+
+- Six roles: `team-lead`, `team-builder`, `team-tester`, `reviewer` (already there), `team-security`, `team-docs`. Each agent's tools are limited to its job, and each names the skills it calls.
+- `.stack-agent/team.md` per project, drafted by `init` from the folders the project has: which files each role may edit, and which roles are on. `scripts/lib/team.mjs` reads it for every other part.
+- Hooks enforce it: an edit outside a role's area is denied with the owner named; team roles may not commit, push, merge, or reset; roles that own nothing may not write files from Bash (best effort), and a file a shell command changed outside a role's area is reported back.
+- `.stack-agent/office/board.md`: tickets with an owner, status, needs, and evidence, and a Messages list. In the default mode the lead (the main session following the `office` skill) runs each role as a subagent and relays messages through the board; with agent teams on, roles message each other directly under the same board and rules.
+- `scripts/office.mjs` (vendored by `init`) fails a done ticket without evidence, and for the builder and tester without a passing full verify run; `--summary` is the report to the person.
+- The `office` skill starts on its own when the person hands over work bigger than one small change.
+
+**The code team, the same day.** The owner asked for code roles beyond one builder. Added `team-architect` (design notes and ADRs in `docs/adr/`, no product code), `team-backend`, `team-frontend`, `team-database` (migrations and schema, run up, down, up against a disposable database only), and `team-devops` (CI, containers, deploy config; never deploys). `init` switches them on from the folders a project has: separate front-end and back-end folders (`apps/web` and `apps/api`, `client/` and `server/`, ...) turn on `team-frontend` and `team-backend` and turn off `team-builder`; migrations or a schema turn on `team-database`; CI, a Dockerfile, or deploy files turn on `team-devops`. Code roles hand back a passing full verify run; the architect, reviewer, and security hand back a file. Every role has a job description in its agent file, and `docs/office.md` collects them.
+
+**Not measured yet.** Whether plugin hooks fire for agent-team teammates, and how often the `office` skill starts on its own: eval case `office-starts-on-large-task`.
+
 ## Self-review log
 
 After the first build, an independent reviewer and an independent tester (who adopted the toolkit on a fresh project following the docs) found about 15 real problems. All were fixed, each with a regression test. The main ones:

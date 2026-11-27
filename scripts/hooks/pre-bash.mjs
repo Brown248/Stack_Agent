@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeVerdict, renderVerdict } from "../lib/messages.mjs";
+import { roleOf } from "../lib/team.mjs";
+import { OFFICE_PREFIX, officeOf } from "./office-context.mjs";
 import { WORKFLOWS_FOLDER, askForProtected, protectedMentioned, protectedWhat, workflowsFolderMentioned } from "./protected-paths.mjs";
 import { projectContext } from "./project-context.mjs";
 import { findUp, readHookInput } from "./read-input.mjs";
@@ -211,11 +214,81 @@ export function classify(command, depth = 0, extra = () => null, { inProject = t
 	return null;
 }
 
+// The office rules for a shell command run by a team role. Only the person (the main session) commits, so any team role
+// is denied the git commands that move history or branches. A role that owns nothing (reviewer, team-security) is also
+// denied commands that plainly write files. BEST EFFORT: a shell can write in more ways than a list can name (a script, an
+// interpreter, `git checkout -- file`), so this stops the plain cases; the edit hook and the after-command check in
+// post-bash-guard.mjs are the real fence. Returns the reason to show the model, or null.
+const WRITE_COMMANDS = /^(rm|mv|cp|tee|touch|mkdir|rmdir|Set-Content|Add-Content|Out-File|Remove-Item|New-Item|Move-Item|Copy-Item)(\.exe)?$/i;
+const PS_WRITERS = /^(Set-Content|Add-Content|Out-File|Remove-Item|New-Item|Move-Item|Copy-Item)$/i;
+const TEMP_PATH = /^(\/dev\/null|nul|\/tmp(\/|$)|\$\{?(TMP|TEMP|TMPDIR)\}?|\$env:(TEMP|TMP)|%(TEMP|TMP)%)/i;
+const isTempPath = (t) => {
+	const p = String(t).replace(/^["']|["']$/g, "");
+	return TEMP_PATH.test(p) || path.resolve(p).toLowerCase().startsWith(os.tmpdir().toLowerCase() + path.sep);
+};
+const GIT_NEVER_FOR_ROLES = ["commit", "push", "merge", "rebase", "reset"];
+
+export function officeBashReason(command, role, team, depth = 0) {
+	const entry = team?.roles.get(role);
+	const writesNothing = Boolean(entry) && entry.owns.length === 0;
+	const who = `${OFFICE_PREFIX}${role}`;
+	for (const segment of splitSegments(String(command ?? ""))) {
+		const tokens = tokenize(segment);
+		const git = parseGit(tokens);
+		if (git) {
+			const flags = shortFlags(git.rest);
+			const bad =
+				GIT_NEVER_FOR_ROLES.includes(git.sub) ||
+				((git.sub === "checkout" || git.sub === "switch") && /[bBcC]/.test(flags)) ||
+				(git.sub === "branch" && flags.includes("D"));
+			if (bad) return `${who} may not run git ${git.sub} ${git.rest.join(" ")}`.trim() + ": only the person commits or moves branches. Say what is done and let them do it";
+		}
+		const shellAt = tokens.findIndex((t) => NESTED_SHELLS.test(t));
+		if (shellAt !== -1 && depth < 3) {
+			const nested = officeBashReason(tokens.slice(shellAt + 1).filter((t) => !/^-(c|Command|NoProfile|NonInteractive|lc|ic)$/i.test(t) && !/^\/c$/i.test(t)).join(" "), role, team, depth + 1);
+			if (nested) return nested;
+		}
+		if (!writesNothing) continue;
+		const refuse = (what) => `${who} edits nothing, so it may not ${what} in the project. Report what you found and let the lead hand the change on. (Writing to a temp folder or /dev/null is fine.)`;
+		const targets = tokens.flatMap((t, i) => {
+			const glued = /^\d*>>?(.+)$/.exec(t);
+			if (glued) return [glued[1]];
+			return /^\d*>>?$/.test(t) && tokens[i + 1] ? [tokens[i + 1]] : [];
+		});
+		const file = targets.find((t) => !t.startsWith("&") && !isTempPath(t));
+		if (file) return refuse(`redirect output to ${file}`);
+		const at = tokens.findIndex((t) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(t));
+		const name = tokens[at]?.replace(/^.*[\\/]/, "");
+		if (!name) continue;
+		const args = tokens.slice(at + 1).filter((t) => !t.startsWith("-") && !/^\d*>>?/.test(t));
+		const redirectTargets = new Set(targets);
+		const operands = args.filter((t) => !redirectTargets.has(t));
+		if (/^sed(\.exe)?$/i.test(name) && tokens.slice(at + 1).some((t) => /^-[a-zA-Z]*i/.test(t) || /^--in-place/.test(t)))
+			return refuse("edit a file with sed -i");
+		if (WRITE_COMMANDS.test(name)) {
+			// PowerShell cmdlets take named parameters, so they pass only when some argument is a temp path
+			if (PS_WRITERS.test(name)) {
+				if (!tokens.some(isTempPath)) return refuse(`run ${name}`);
+			} else {
+				const checked = /^cp(\.exe)?$/i.test(name) ? operands.slice(-1) : operands;
+				if (checked.some((t) => !isTempPath(t))) return refuse(`run ${name}`);
+			}
+		}
+	}
+	return null;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const input = readHookInput();
 	const ctx = projectContext(input);
-	const verdict = SHELL_TOOLS.includes(input.tool_name) ? classify(input.tool_input?.command, 0, ctx.guard, { inProject: Boolean(ctx.root ?? findUp(input.cwd ?? process.cwd(), ".stack-agent/guard.config.json")) }) : null;
-	if (verdict) {
+	const role = SHELL_TOOLS.includes(input.tool_name) ? roleOf(input.agent_type) : null;
+	const officeReason = role ? officeBashReason(input.tool_input?.command, role, officeOf(input, undefined, ctx.root)?.team ?? null) : null;
+	const verdict = officeReason
+		? { decision: "deny", officeReason }
+		: SHELL_TOOLS.includes(input.tool_name) ? classify(input.tool_input?.command, 0, ctx.guard, { inProject: Boolean(ctx.root ?? findUp(input.cwd ?? process.cwd(), ".stack-agent/guard.config.json")) }) : null;
+	if (verdict?.officeReason) {
+		process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: verdict.officeReason } }));
+	} else if (verdict) {
 		process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: verdict.decision, permissionDecisionReason: renderVerdict(verdict, ctx.lang) } }));
 	}
 	ctx.record();

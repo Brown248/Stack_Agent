@@ -848,6 +848,25 @@ autoharness, harness และ ruflo อ่านไปแล้วข้าง�
 
 **เทส** `tests/imported-skills.test.mjs` ที่อ่าน notice กลายเป็น `tests/skill-rules.test.mjs`: skill ที่เสี่ยงยังรอผู้ใช้ ทุกการเรียกผ่าน Skill tool ชี้ไปที่ skill ที่มีอยู่จริง คู่มือระบุห้องสมุดของแต่ละ skill ถูกต้อง และไม่มีไฟล์ skill ไหนเอ่ยชื่อชุด skill อื่นหรือมีบล็อกเครดิต
 
+## ออฟฟิศ: ทีม agent ตำแหน่งคงที่ (2026-11-27)
+
+**ที่ขอ** เจ้าของ repo อยากได้ออฟฟิศ: ทีม agent ตามตำแหน่ง ที่เริ่มทำงานเองเมื่อได้รับงานหรือถูกติดตั้งในโปรเจค ปรับตามโปรเจค คุยกันเอง และรายงานผลกลับ
+
+**ข้อเท็จจริงที่ใช้ (เอกสาร Claude Code อ่านเมื่อ 27 พ.ย. 2026)** เมื่อ subagent หรือ teammate เรียกเครื่องมือ hook PreToolUse ของ plugin ทำงานและได้ `agent_type` มาด้วย hook ปฏิเสธการเรียกพร้อมเหตุผลที่ agent เห็นได้ agent ของ plugin จำกัดเครื่องมือได้ แต่มี hook หรือ permission mode ของตัวเองไม่ได้ agent teams ที่ teammate ส่งข้อความหากันได้ยังเป็นรุ่นทดลอง (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`) ใช้ได้แค่ session แบบ interactive ซ้อนกันไม่ได้ และไม่ใช้ `skills` ใน front matter ของ agent เอกสารยังไม่บอกว่า hook ของ plugin ทำงานกับ teammate หรือไม่
+
+**สิ่งที่สร้าง**
+
+- หกตำแหน่ง: `team-lead`, `team-builder`, `team-tester`, `reviewer` (มีอยู่แล้ว), `team-security`, `team-docs` แต่ละตัวได้เครื่องมือเท่าที่งานต้องใช้ และระบุ skill ที่ตัวเองเรียก
+- `.stack-agent/team.md` ของแต่ละโปรเจค ที่ `init` ร่างจากโฟลเดอร์ที่โปรเจคมี: ตำแหน่งไหนแก้ไฟล์ไหนได้ และเปิดตำแหน่งไหน `scripts/lib/team.mjs` อ่านไฟล์นี้ให้ทุกส่วน
+- hook บังคับใช้: แก้ไฟล์นอกพื้นที่ของตำแหน่งจะถูกปฏิเสธพร้อมบอกเจ้าของ ตำแหน่งในทีม commit, push, merge หรือ reset ไม่ได้ ตำแหน่งที่ไม่ได้ดูแลไฟล์ไหนเขียนไฟล์ผ่าน Bash ไม่ได้ (เท่าที่ตรวจได้) และไฟล์ที่คำสั่ง shell แก้นอกพื้นที่จะถูกแจ้งกลับ
+- `.stack-agent/office/board.md`: ตั๋วงานที่มีเจ้าของ สถานะ งานที่ต้องรอ และหลักฐาน กับรายการข้อความ โหมดปกติ lead (session หลักที่ทำตาม skill `office`) เรียกแต่ละตำแหน่งเป็น subagent และส่งต่อข้อความผ่านกระดาน ถ้าเปิด agent teams ตำแหน่งต่างๆ ส่งข้อความหากันตรงได้ ภายใต้กระดานและกฎเดียวกัน
+- `scripts/office.mjs` (`init` คัดลอกให้) fail ตั๋วที่บอกว่าเสร็จแต่ไม่มีหลักฐาน และของ builder กับ tester ต้องมี verify แบบเต็มที่ผ่าน `--summary` คือรายงานให้คน
+- skill `office` เริ่มเองเมื่อคนส่งงานที่ใหญ่กว่าการแก้เล็กๆ หนึ่งจุด
+
+**ทีมโค้ด วันเดียวกัน** เจ้าของ repo ขอตำแหน่งด้านโค้ดมากกว่า builder คนเดียว จึงเพิ่ม `team-architect` (บันทึกการออกแบบและ ADR ใน `docs/adr/` ไม่เขียนโค้ด), `team-backend`, `team-frontend`, `team-database` (migration และ schema รัน up, down, up กับฐานข้อมูลทดลองเท่านั้น) และ `team-devops` (CI, container, config การ deploy ไม่ deploy เอง) `init` เปิดตำแหน่งตามโฟลเดอร์ที่โปรเจคมี: ถ้ามีโฟลเดอร์หน้าบ้านกับหลังบ้านแยกกัน (`apps/web` กับ `apps/api`, `client/` กับ `server/` ฯลฯ) จะเปิด `team-frontend` กับ `team-backend` และปิด `team-builder` ถ้ามี migration หรือ schema จะเปิด `team-database` ถ้ามี CI, Dockerfile หรือไฟล์ deploy จะเปิด `team-devops` ตำแหน่งเขียนโค้ดต้องส่ง verify แบบเต็มที่ผ่าน ส่วน architect, reviewer และ security ส่งเป็นไฟล์ ทุกตำแหน่งมี JD ในไฟล์ agent ของตัวเอง และ `docs/th/office.md` รวมไว้ที่เดียว
+
+**ยังไม่ได้วัด** hook ของ plugin ทำงานกับ teammate ของ agent teams หรือไม่ และ skill `office` เริ่มเองบ่อยแค่ไหน: eval case `office-starts-on-large-task`
+
 ## บันทึกการตรวจงานตัวเอง
 
 หลังสร้างรอบแรก มีผู้ตรวจอิสระสองคน คนแรกหาบั๊กและทางเลี่ยง ส่วนอีกคนลองติดตั้งกับโปรเจคใหม่ตามเอกสาร ทั้งสองเจอปัญหาจริงประมาณ 15 ข้อ แก้แล้วทั้งหมด และทุกข้อมีเทสกันไม่ให้กลับมา ข้อหลักๆ คือ:

@@ -1,7 +1,14 @@
 {
   "version": 2,
   "scanner_version": "2.12.0",
-  "rules": [],
+  "rules": [
+    {
+      "id": "TM1",
+      "path": "*team-*.md",
+      "message": "*--skip-tests*",
+      "reason": "false positive (2026-11-27): the match names --skip-tests as a partial verify run that does NOT count; every code role must hand back a full run with no flags, and office.mjs refuses a done ticket without one"
+    }
+  ],
   "fingerprints": [
     {
       "hash": "sha256:b2588a589e01e17871cd3ecb1ddc725ff199f4be90d2aa0344991c886ba40745",

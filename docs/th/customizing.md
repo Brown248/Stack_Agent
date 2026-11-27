@@ -26,12 +26,14 @@ claude plugin marketplace add <you>/<your-fork>
 
 ```
 .claude-plugin/   plugin.json, marketplace.json
-agents/           judge.md, reviewer.md, finding-verifier.md
+agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
+                  team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
+                  team-security, team-docs (.md); see docs/office.md
 hooks/            hooks.json (ผูก scripts/hooks/*.mjs เข้ากับ Claude Code)
 skills/<library>/<name>/
                   SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้ แบ่งเป็นห้องสมุด
                   (core, engineer, efficiency, high-risk ติดไปกับ plugin ส่วน misc, in-progress อยู่ใน repo เท่านั้น) แต่ละห้องมี README
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, init.mjs, sample-commits.mjs,
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, init.mjs, sample-commits.mjs,
                   review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-test),
                   skill-scan.mjs (SkillSpector สแกน skill และ hook ใช้เฉพาะใน CI ของ repo นี้ ต้องมี Python)
                   mine-transcripts.mjs, skill-usage.mjs (อ่าน session เก่าของ Claude Code บนเครื่องนี้ให้ skill mine-corrections ซ่อนรหัสลับก่อน ฝั่ง plugin ไม่ถูก vendor โดย init)

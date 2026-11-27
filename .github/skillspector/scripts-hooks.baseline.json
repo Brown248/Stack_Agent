@@ -4,16 +4,16 @@
   "rules": [],
   "fingerprints": [
     {
+      "hash": "sha256:6095533eb29a30a4ae530f48df1974ed64297abfda9ea4866adb177756b9e0fa",
+      "rule_id": "TM1",
+      "file": "pre-bash.mjs",
+      "reason": "false positive (2026-10-27): --no-verify, reset --hard, and --force appear in the messages and comments of the hook that blocks or asks before them; re-fingerprinted 2026-10-29: the hooks changed in PR #22, so the hashes of 2026-10-27 no longer matched"
+    },
+    {
       "hash": "sha256:e210be28f528ec4c7e33c9e4f210ca0b0440a92272054adce516d0d595c23d80",
       "rule_id": "EA4",
       "file": "stop-verify.mjs",
       "reason": "false positive (2026-10-27): the line is the comment explaining MAX_BLOCKS, the cap that keeps the Stop hook from looping; re-fingerprinted 2026-10-29: the hooks changed in PR #22, so the hashes of 2026-10-27 no longer matched"
-    },
-    {
-      "hash": "sha256:9ab83365c11cc481cd4f24f532456e44596634a2d1434af25134848483bc2533",
-      "rule_id": "TM1",
-      "file": "pre-bash.mjs",
-      "reason": "false positive (2026-10-27): --no-verify, reset --hard, and --force appear in the messages and comments of the hook that blocks or asks before them; re-fingerprinted 2026-10-29: the hooks changed in PR #22, so the hashes of 2026-10-27 no longer matched"
     }
   ]
 }

@@ -26,12 +26,14 @@ claude plugin marketplace add <you>/<your-fork>
 
 ```
 .claude-plugin/   plugin.json, marketplace.json
-agents/           judge.md, reviewer.md, finding-verifier.md
+agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
+                  team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
+                  team-security, team-docs (.md); see docs/office.md
 hooks/            hooks.json (wires scripts/hooks/*.mjs into Claude Code)
 skills/<library>/<name>/
                   one SKILL.md per skill, plus any scripts it calls, sorted into libraries
                   (core, engineer, efficiency, high-risk ship; misc, in-progress stay here), each with a README
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, init.mjs, sample-commits.mjs,
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, init.mjs, sample-commits.mjs,
                   review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-tests),
                   skill-scan.mjs (SkillSpector over the skills and hooks; this repo's CI only, needs Python)
                   mine-transcripts.mjs, skill-usage.mjs (read this machine's past Claude Code sessions for the mine-corrections skill, hiding secrets first; plugin-side, not vendored by init)

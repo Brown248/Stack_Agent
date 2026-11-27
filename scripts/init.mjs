@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./guard.mjs";
 import { projectLang, say } from "./lib/cli-text.mjs";
 import { ConfigError, parseArgs, realPath, toPosix } from "./lib/files.mjs";
+import { TEAM_FILE, draftTeam } from "./lib/team.mjs";
 
 const USAGE = `usage: node init.mjs [TARGET_DIR] [--preset NAME] [--shared-rules FILE] [--check] [--list-presets]
   copies the Stack Agent tools into TARGET_DIR/.stack-agent/bin (refreshed on every run),
   adds config templates for the chosen preset and a CI workflow only where none exist,
-  and ignores the evidence dir.
+  writes .stack-agent/team.md (the office roles and the files each may edit) where none exists,
+  and ignores the evidence and office dirs.
   --preset NAME   project type: generic (default), backend-http, cli, library, frontend-web
   --check         only report setup that is still unfinished (EDIT ME placeholders, missing files,
                   vendored tools in .stack-agent/bin that differ from this plugin's copy), and note any rule
@@ -24,7 +26,7 @@ exit codes: 0 done (with --check: setup complete), 1 --check found unfinished se
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(here, "..");
-const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "flow-map.mjs", "lib/files.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs"];
+const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "flow-map.mjs", "office.mjs", "lib/files.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs", "lib/team.mjs"];
 const PRESETS_DIR = path.join(pluginRoot, "templates", "presets");
 const COMMON = [
 	["templates/common/rules.md", ".stack-agent/rules.md"],
@@ -36,6 +38,8 @@ const FEATURE_MAP = ".stack-agent/feature-map.md";
 const ROOT_WORKFLOW = ".github/workflows/stack-agent.yml";
 const ALWAYS_REQUIRED = [".stack-agent/guard.config.json", ".stack-agent/verify.json", ...COMMON.map(([, dest]) => dest)];
 const GITIGNORE_LINE = ".stack-agent/evidence/";
+// boards point at evidence files that are not committed, so they stay local too
+const OFFICE_GITIGNORE_LINE = ".stack-agent/office/";
 const PRESET_FILES = ["guard.config.json", "verify.json", "api-map.json"];
 const PRESET_MARKER = ".stack-agent/preset";
 const BIN = ".stack-agent/bin";
@@ -493,11 +497,19 @@ export function init(target, preset = "generic") {
 	}
 	const gitignore = path.join(target, ".gitignore");
 	const current = fs.existsSync(gitignore) ? fs.readFileSync(gitignore, "utf8") : "";
-	const ignoresEvidence = current.split(/\r?\n/).some((l) => ["/.stack-agent/evidence", ".stack-agent/evidence", ".stack-agent/evidence/**"].includes(l.trim().replace(/\/$/, "")) || l.trim() === "/.stack-agent/evidence/");
-	if (ignoresEvidence) report.push("kept     .gitignore (evidence dir already ignored)");
+	const ignored = (dir) => current.split(/\r?\n/).some((l) => [`/.stack-agent/${dir}`, `.stack-agent/${dir}`, `.stack-agent/${dir}/**`].includes(l.trim().replace(/\/$/, "")));
+	const missingLines = [ignored("evidence") ? null : GITIGNORE_LINE, ignored("office") ? null : OFFICE_GITIGNORE_LINE].filter(Boolean);
+	if (!missingLines.length) report.push("kept     .gitignore (evidence and office dirs already ignored)");
 	else {
-		fs.writeFileSync(gitignore, current + (current && !current.endsWith("\n") ? "\n" : "") + GITIGNORE_LINE + "\n");
-		report.push("updated  .gitignore (+ .stack-agent/evidence/)");
+		fs.writeFileSync(gitignore, current + (current && !current.endsWith("\n") ? "\n" : "") + missingLines.join("\n") + "\n");
+		report.push(`updated  .gitignore (+ ${missingLines.join(", + ")})`);
+	}
+	const teamFile = path.join(target, TEAM_FILE);
+	if (fs.existsSync(teamFile)) report.push(`kept     ${TEAM_FILE} (already exists, not overwritten)`);
+	else {
+		fs.mkdirSync(path.dirname(teamFile), { recursive: true });
+		fs.writeFileSync(teamFile, draftTeam(target));
+		report.push(`created  ${TEAM_FILE} (which files each office role may edit; adjust it to your folders)`);
 	}
 	report.push(...ignoreInFormatters(target));
 	const attributes = path.join(target, STACK_AGENT_ATTRIBUTES);
@@ -539,6 +551,7 @@ ${proof}`);
 		const from = toPosix(path.join(PRESETS_DIR, recorded && listPresets().includes(recorded) ? recorded : preset, "guard.config.json"));
 		notes.push(...missing.map((id) => `  - guard rule ${id} is in every preset but not in .stack-agent/guard.config.json; copy the rule from ${from} into it, or add "${id}" to "declinedRules" in your .stack-agent/guard.config.json to leave it out on purpose`));
 	}
+	if (!fs.existsSync(path.join(target, TEAM_FILE))) notes.push(`  - ${TEAM_FILE} is missing; rerun init to write the office team file (which files each role may edit)`);
 	for (const note of [branchNote(target), nodeNote(target), lintNote(target)]) if (note) notes.push(`  - ${note}`);
 	if (notes.length) lines.push(say(lang, "init.notes"), ...notes);
 	return { code: args.check && pending.length ? 1 : 0, text: lines.join("\n") };

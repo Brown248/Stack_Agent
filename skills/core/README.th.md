@@ -11,6 +11,7 @@ agent ทุกตัวเรียก skill พวกนี้เองได�
 - **[correct](./correct/SKILL.md)**: เปลี่ยนความผิดพลาดที่เกิดซ้ำให้เป็นกฎ guard หรือเทส
 - **[feature-map](./feature-map/SKILL.md)**: หาว่าสิ่งที่ผู้ใช้ทำอยู่ตรงไหนในโค้ด
 - **[mine-corrections](./mine-corrections/SKILL.md)**: ขุดหาคำแก้ที่คนต้องบอก agent ซ้ำๆ ในแชตเก่า
+- **[office](./office/SKILL.md)**: ส่งงานใหญ่ให้ทีมทำ ทีมทำงานผ่านกระดานแล้วรายงานกลับพร้อมหลักฐาน
 - **[reflect](./reflect/SKILL.md)**: สรุปบทเรียนจาก session ที่พลาด ลงใน skill หรือกฎของ repo
 - **[run-evals](./run-evals/SKILL.md)**: ทดสอบว่า skill ที่แก้แล้วยังช่วยได้จริง ด้วยชุด eval
 - **[sample-review](./sample-review/SKILL.md)**: สุ่มตรวจ commit ล่าสุด

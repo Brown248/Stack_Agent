@@ -13,6 +13,7 @@ import path from "node:path";
 import { baselineVersion, compareToBaseline, loadConfig, runGuard } from "../guard.mjs";
 import { ConfigError, readJson, realPath, toPosix } from "../lib/files.mjs";
 import { changedFiles, gitTop } from "../lib/fingerprint.mjs";
+import { BOARD_FILE, mayEdit, readTeam, roleOf } from "../lib/team.mjs";
 import { findUp, readHookInput } from "./read-input.mjs";
 import { blobIds, noteReport, readSeen, seenLogOffset, writeSeen } from "./session-record.mjs";
 
@@ -27,6 +28,9 @@ const gitRoot = gitTop(cwd);
 const top = gitRoot ? realPath(gitRoot) : null;
 const changed = top ? (changedFiles(top) ?? []) : [];
 const failures = [];
+// a team role's shell command may not change files outside its area (the office, scripts/lib/team.mjs); this cannot undo it
+const role = roleOf(input.agent_type);
+const outsideArea = [];
 if (changed.length <= MAX_FILES) {
 	// project root -> its changed files, relative to that root
 	const byRoot = new Map();
@@ -54,7 +58,12 @@ if (changed.length <= MAX_FILES) {
 		const fresh = files.filter((f) => ids.has(f) && seen[f] !== ids.get(f));
 		writeSeen(root, input.session_id, { ...seen, ...Object.fromEntries(ids) }, offset);
 		if (fresh.length) check(root, fresh);
+		if (role) officeCheck(root, fresh);
 	}
+}
+if (outsideArea.length) {
+	process.stderr.write(`stack-agent office: that command changed files outside ${role}'s area. Revert each one, or write what is needed on the board for the lead to hand to its owner.\n${outsideArea.join("\n")}\n`);
+	process.exitCode = 2;
 }
 if (failures.length) {
 	process.stderr.write(`stack-agent guard: that command changed files that now break rules. Fix them now, in the code; never raise the baseline.\n${failures.join("\n")}\n`);
@@ -80,4 +89,17 @@ function check(root, fresh) {
 		process.stderr.write(`stack-agent guard: config error in ${shown(CONFIG)}: ${err.message}\n`);
 		process.exitCode = 1;
 	}
+}
+
+function officeCheck(root, files) {
+	try {
+		const team = readTeam(root);
+		if (!team || team.problems.length) return;
+		for (const file of files) {
+			if (file === BOARD_FILE) continue; // every role writes the board
+			const verdict = mayEdit(team, role, file, root);
+			if (verdict.ok) continue;
+			outsideArea.push(`${file}: ${verdict.reason}`);
+		}
+	} catch {}
 }
