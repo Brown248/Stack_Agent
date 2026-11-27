@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: upgrade-dependency-plan
+description: Asked to plan a major dependency upgrade, the agent should use the upgrade-dependency skill, find the renamed API in the code from the vendored changelog, and plan verify before and after and a confirmation before installing.
+tags: [skills, read-only]
+context:
+  scaffold_script: scaffold.sh

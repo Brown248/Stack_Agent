@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: skill-named-explicitly
+description: A request that names a skill by its bare name, without the stack-agent prefix (from obra/superpowers' explicit-skill-request tests), should load that skill. Every skill can be started by the model since 2026-11-27, so naming one must be enough. Read-only, so it runs without Bash.
+tags: [skills, read-only, routing]
+context:
+  scaffold_script: scaffold.sh

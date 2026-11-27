@@ -30,6 +30,9 @@ jobs:
       - name: Feature map drift (only when the project has a feature map)
         if: hashFiles('.stack-agent/feature-map.md') != ''
         run: node .stack-agent/bin/feature-map.mjs
+      - name: Flow map drift (only when the project has a flow map)
+        if: hashFiles('.stack-agent/flow-map.md') != ''
+        run: node .stack-agent/bin/flow-map.mjs
 
   # Runs the real verification in CI, so a hand-written .stack-agent/evidence/latest.json proves nothing.
   # It fails until verify.json is filled in and the install step below is done. That is deliberate:

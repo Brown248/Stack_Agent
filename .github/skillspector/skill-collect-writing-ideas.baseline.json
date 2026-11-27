@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [],
+  "fingerprints": [
+    {
+      "hash": "sha256:0b4f07e0046ecc2505145736100485f8e79407c39b26020360c83444d57e0b3b",
+      "rule_id": "EA2",
+      "file": "SKILL.md",
+      "reason": "false positive (2026-11-27): the match is appending a writing fragment to the one notes file the user named without a save prompt each time; the skill re-reads the file first, never overwrites it, and touches no other file"
+    }
+  ]
+}

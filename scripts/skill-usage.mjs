@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, parseArgs } from "./lib/files.mjs";
+import { LIBRARIES } from "./lib/skills.mjs";
 import { projectSlug, transcriptDirs, userIds } from "./mine-transcripts.mjs";
 
 const USAGE = `usage: node skill-usage.mjs [--project DIR] [--transcripts DIR] [--days N] [--worktrees] [--min-sessions N] [--skills DIR ...] [--json]
@@ -29,7 +30,9 @@ const USAGE = `usage: node skill-usage.mjs [--project DIR] [--transcripts DIR] [
   --json           print the counts as JSON
 exit codes: 0 done (even if nothing was found), 2 bad arguments or no transcripts folder`;
 
-const PLUGIN_SKILLS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "skills");
+// this plugin keeps its skills one level down, in library folders: skills/<library>/<name>/SKILL.md
+const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PLUGIN_SKILLS = LIBRARIES.map((l) => path.join(PLUGIN_ROOT, "skills", l.name));
 
 // "stack-agent:debug" and "debug" are the same skill: the plugin name is only a prefix
 export const bareName = (name) => String(name).replace(/^\/+/, "").split(":").pop();
@@ -55,8 +58,10 @@ export function subagentFiles(sessionFile) {
 
 const COMMAND = /<command-name>\/?([^<\s]+)<\/command-name>/;
 // the last `skills` folder in the path, whatever the case (Windows paths are not case sensitive): in
-// /home/me/skills/shop/.claude/skills/api-map/SKILL.md the skill is api-map, not shop
-const SKILL_DIR = /^.*[\\/]skills[\\/]([^\\/]+)[\\/]/i;
+// /home/me/skills/shop/.claude/skills/api-map/SKILL.md the skill is api-map, not shop. A library folder of this plugin is
+// skipped when a skill folder follows it: in skills/engineer/test-first/SKILL.md the skill is tdd, not engineer
+const LIBRARY = LIBRARIES.map((l) => l.name).join("|");
+const SKILL_DIR = new RegExp(String.raw`^.*[\\/]skills[\\/](?:(?:${LIBRARY})[\\/](?=[^\\/]+[\\/]))?([^\\/]+)[\\/]`, "i");
 
 const textOf = (event) => {
 	const content = event.message?.content;
@@ -176,7 +181,7 @@ export function main(argv) {
 	const dirs = args.transcripts ? [path.resolve(args.transcripts)] : transcriptDirs(project, { worktrees: args.worktrees });
 	if (!dirs.length || !dirs.every((d) => fs.existsSync(d))) throw new ConfigError(`no Claude Code transcripts for ${project} (looked for the folder ${projectSlug(project)} under Claude Code's projects folder)`);
 	const files = dirs.flatMap((dir) => fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl")).map((n) => path.join(dir, n)));
-	const known = installedSkills([path.join(project, ".claude", "skills"), PLUGIN_SKILLS, ...(args.skills ?? []).map((d) => path.resolve(d))]);
+	const known = installedSkills([path.join(project, ".claude", "skills"), ...PLUGIN_SKILLS, ...(args.skills ?? []).map((d) => path.resolve(d))]);
 	const result = count({ files, known, days, minSessions });
 	return { code: 0, text: args.json ? JSON.stringify({ days, ...result }, null, 2) : report(result, { days }) };
 }

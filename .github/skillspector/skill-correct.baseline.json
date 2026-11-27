@@ -4,10 +4,10 @@
   "rules": [],
   "fingerprints": [
     {
-      "hash": "sha256:a4ec41d74933d2cb90601181aa5c2bf16e469708e462ce48edc25f5a7c3c28e5",
+      "hash": "sha256:30c2ec0dc422b6e63fc732f2e757a106aea28f08158052c8611cb9d6021fdcda",
       "rule_id": "TR2",
       "file": "SKILL.md",
-      "reason": "false positive (2026-10-27): the description quotes the phrase \"turn this review comment into a rule\"; it names no command, the skill is namespaced as stack-agent:correct, and it has disable-model-invocation. Reported on Linux only"
+      "reason": "false positive (2026-11-27): the description quotes the phrase \"turn this review comment into a rule\"; it names no command and the skill is namespaced as stack-agent:correct. First reported 2026-10-27 on Linux; re-fingerprinted 2026-11-27 when disable-model-invocation was removed from every skill"
     }
   ]
 }

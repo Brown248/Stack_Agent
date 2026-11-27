@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, parseArgs } from "./lib/files.mjs";
+import { listSkills } from "./lib/skills.mjs";
 
 const USAGE = `usage: node scripts/skill-scan.mjs [--root DIR] [--bin PATH] [--list]
   --root  the plugin to scan (default: this repo)
@@ -24,14 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // [key, path relative to the root]; the key names the baseline file
 export function targets(root) {
-	const skillsDir = path.join(root, "skills");
-	const skills = fs.existsSync(skillsDir)
-		? fs
-				.readdirSync(skillsDir, { withFileTypes: true })
-				.filter((d) => d.isDirectory() && fs.existsSync(path.join(skillsDir, d.name, "SKILL.md")))
-				.map((d) => [`skill-${d.name}`, `skills/${d.name}`])
-				.sort()
-		: [];
+	const skills = listSkills(root).map((s) => [`skill-${s.name}`, s.rel]);
 	const others = [
 		["agents", "agents"],
 		["hooks", "hooks"],

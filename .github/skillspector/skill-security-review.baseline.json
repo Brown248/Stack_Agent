@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [],
+  "fingerprints": [
+    {
+      "hash": "sha256:61f54a495c9c623fa49fd6306a05af13764d38b18286e06354c85c0ae25e48df",
+      "rule_id": "PE3",
+      "file": "SKILL.md",
+      "reason": "false positive (2026-11-27): the match is `../../etc/passwd` given as an example exploit input that a finding must name for a path traversal; the skill reads no system file and changes no code"
+    }
+  ]
+}

@@ -28,8 +28,10 @@ claude plugin marketplace add <you>/<your-fork>
 .claude-plugin/   plugin.json, marketplace.json
 agents/           judge.md, reviewer.md, finding-verifier.md
 hooks/            hooks.json (wires scripts/hooks/*.mjs into Claude Code)
-skills/<name>/    one SKILL.md per skill, plus any scripts it calls
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, init.mjs, sample-commits.mjs,
+skills/<library>/<name>/
+                  one SKILL.md per skill, plus any scripts it calls, sorted into libraries
+                  (core, engineer, efficiency, high-risk ship; misc, in-progress stay here), each with a README
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, init.mjs, sample-commits.mjs,
                   review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-tests),
                   skill-scan.mjs (SkillSpector over the skills and hooks; this repo's CI only, needs Python)
                   mine-transcripts.mjs, skill-usage.mjs (read this machine's past Claude Code sessions for the mine-corrections skill, hiding secrets first; plugin-side, not vendored by init)
@@ -56,7 +58,7 @@ Rules that keep forks healthy:
 2. Keep the universal rules (`no-merge-conflict-markers`, `no-private-keys`) in the guard config.
 3. Mark every value the user must fill with `EDIT ME`. `init.mjs --check` reports files that still contain it.
 4. Add the name to the expected list in `tests/presets.test.mjs`. The suite already checks that every preset's configs load.
-5. Add the preset to the tables in `README.md`, `docs/adoption.md`, and `skills/stack-agent-init/SKILL.md`.
+5. Add the preset to the tables in `README.md`, `docs/adoption.md`, and `skills/core/stack-agent-init/SKILL.md`.
 
 Ideas: `mobile` (simulator commands as command checks), `data-pipeline` (a sample run plus row-count checks), `infra` (`terraform validate` and `plan` as command checks).
 
@@ -72,7 +74,7 @@ To add a new rule *type* (for example, imports in another language), extend `fin
 
 ## Add a skill
 
-1. Create `skills/<name>/SKILL.md` with frontmatter:
+1. Pick its library (`core`, `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress`; the list and which ones ship are in `scripts/lib/skills.mjs`) and create `skills/<library>/<name>/SKILL.md` with frontmatter. The name must not be used in another library: Claude Code calls it `stack-agent:<name>` whatever the folder.
 
    ```markdown
    ---
@@ -81,14 +83,15 @@ To add a new rule *type* (for example, imports in another language), extend `fin
    ---
    ```
 
-2. Add `disable-model-invocation: true` for skills a person should start on purpose (ones that write many files, cost money, or change shared state). Add `user-invocable: false` for skills only the agent should use.
-3. Keep it small and composable. Call `verify` instead of repeating its steps.
-4. Put code the agent would otherwise rewrite each time into a script in the skill folder, and reference it with `${CLAUDE_SKILL_DIR}/script.mjs`.
-5. Add an eval case (below), so you can tell whether the skill helps.
+2. Any agent must be able to start any skill, so do not add `disable-model-invocation: true` (`tests/skills.test.mjs` fails on it). For a skill that writes many files, costs money, or changes the machine or shared state, start the description with "Use only when the user asks", and put it in `high-risk` if it changes settings or hooks.
+3. For a library that ships, add `"./skills/<library>/<name>"` to the `skills` list in `.claude-plugin/plugin.json`, and a line to the library's `README.md` and `README.th.md`. The tests check both.
+4. Keep it small and composable. Call `verify` instead of repeating its steps.
+5. Put code the agent would otherwise rewrite each time into a script in the skill folder, and reference it with `${CLAUDE_SKILL_DIR}/script.mjs`.
+6. Add an eval case (below), so you can tell whether the skill helps.
 
 ### Writing the skill text
 
-An agent runs a skill the same way every time only if the text leaves it few ways to read it. These rules come from `writing-for-agents` (which began as a skill of mattpocock/skills) and `writing-skills` in obra/superpowers (both MIT), and from Anthropic's skill-writing advice, and `tests/skills.test.mjs` checks the ones a script can.
+An agent runs a skill the same way every time only if the text leaves it few ways to read it. These rules are in the `agent-instructions` skill, with ideas from `writing-skills` in obra/superpowers and from Anthropic's skill-writing advice, and `tests/skills.test.mjs` checks the ones a script can.
 
 - **The description says when, never how.** Name the situations and the phrases that should start the skill, one per distinct case, with the most telling word first. Leave the procedure out: superpowers found that an agent given a description that summarized the steps followed the summary and skipped the skill, doing one review where the skill had two. The test fails a description with "then" or "step" in it. Whether the description works is measured, not argued: the `debug` skill went from 0 of 9 to 9 of 9 bug reports picked up after its description started with "Use this first for any bug report" (design notes, 2026-10-23).
 - **Every step ends on a check the agent can see.** Write "Done when" with something observable: a command's output, a file that exists, a verdict that repeats on a second run. "Once you understand the cause" lets the agent stop early; "the repro goes red on the user's symptom twice in a row" does not. The stronger the bar ("every changed route has a check"), the more digging it forces.

@@ -28,8 +28,10 @@ claude plugin marketplace add <you>/<your-fork>
 .claude-plugin/   plugin.json, marketplace.json
 agents/           judge.md, reviewer.md, finding-verifier.md
 hooks/            hooks.json (ผูก scripts/hooks/*.mjs เข้ากับ Claude Code)
-skills/<name>/    SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, init.mjs, sample-commits.mjs,
+skills/<library>/<name>/
+                  SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้ แบ่งเป็นห้องสมุด
+                  (core, engineer, efficiency, high-risk ติดไปกับ plugin ส่วน misc, in-progress อยู่ใน repo เท่านั้น) แต่ละห้องมี README
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, init.mjs, sample-commits.mjs,
                   review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-test),
                   skill-scan.mjs (SkillSpector สแกน skill และ hook ใช้เฉพาะใน CI ของ repo นี้ ต้องมี Python)
                   mine-transcripts.mjs, skill-usage.mjs (อ่าน session เก่าของ Claude Code บนเครื่องนี้ให้ skill mine-corrections ซ่อนรหัสลับก่อน ฝั่ง plugin ไม่ถูก vendor โดย init)
@@ -56,7 +58,7 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
 2. เก็บกฎสากล (`no-merge-conflict-markers`, `no-private-keys`) ไว้ใน config ของ guard
 3. ใส่ `EDIT ME` ในทุกค่าที่ผู้ใช้ต้องกรอก `init.mjs --check` จะรายงานไฟล์ที่ยังมีคำนี้
 4. เพิ่มชื่อ preset ในรายการที่คาดไว้ใน `tests/presets.test.mjs` ชุดเทสจะตรวจเองว่า config ของทุก preset โหลดได้
-5. เพิ่ม preset ในตารางของ `README.md`, `docs/adoption.md` และ `skills/stack-agent-init/SKILL.md`
+5. เพิ่ม preset ในตารางของ `README.md`, `docs/adoption.md` และ `skills/core/stack-agent-init/SKILL.md`
 
 ไอเดียที่น่าทำ: `mobile` (คำสั่ง simulator เป็น command check), `data-pipeline` (รันตัวอย่างแล้วเช็กจำนวนแถว), `infra` (`terraform validate` และ `plan` เป็น command check)
 
@@ -72,7 +74,7 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
 
 ## เพิ่ม skill
 
-1. สร้าง `skills/<name>/SKILL.md` พร้อม frontmatter:
+1. เลือกห้องสมุด (`core`, `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress` รายชื่อและห้องที่ติดไปกับ plugin อยู่ใน `scripts/lib/skills.mjs`) แล้วสร้าง `skills/<library>/<name>/SKILL.md` พร้อม frontmatter ชื่อต้องไม่ซ้ำกับห้องอื่น เพราะ Claude Code เรียกว่า `stack-agent:<name>` ไม่ว่าอยู่โฟลเดอร์ไหน
 
    ```markdown
    ---
@@ -81,14 +83,15 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
    ---
    ```
 
-2. ใส่ `disable-model-invocation: true` สำหรับ skill ที่คนควรสั่งเอง (เขียนไฟล์หลายจุด ใช้เงิน หรือเปลี่ยนสิ่งที่ใช้ร่วมกัน) และใส่ `user-invocable: false` สำหรับ skill ที่ให้ agent ใช้เองเท่านั้น
-3. ทำให้เล็กและต่อกันได้ เช่นเรียก `verify` แทนการเขียนขั้นตอนซ้ำ
-4. โค้ดที่ agent ต้องเขียนซ้ำทุกครั้ง ให้เก็บเป็น script ในโฟลเดอร์ของ skill แล้วอ้างด้วย `${CLAUDE_SKILL_DIR}/script.mjs`
-5. เพิ่ม eval case (ด้านล่าง) เพื่อวัดว่า skill ช่วยจริงไหม
+2. agent ทุกตัวต้องเรียก skill ทุกตัวเองได้ ห้ามใส่ `disable-model-invocation: true` (`tests/skills.test.mjs` จะ fail) skill ที่เขียนไฟล์หลายจุด ใช้เงิน หรือแก้เครื่องหรือสิ่งที่ใช้ร่วมกัน ให้ขึ้นต้น description ว่า "Use only when the user asks" และถ้าแก้ settings หรือ hook ให้ไว้ในห้อง `high-risk`
+3. ถ้าห้องสมุดนั้นติดไปกับ plugin ให้เพิ่ม `"./skills/<library>/<name>"` ในรายการ `skills` ของ `.claude-plugin/plugin.json` และเพิ่มบรรทัดใน `README.md` กับ `README.th.md` ของห้องนั้น เทสตรวจทั้งสองอย่าง
+4. ทำให้เล็กและต่อกันได้ เช่นเรียก `verify` แทนการเขียนขั้นตอนซ้ำ
+5. โค้ดที่ agent ต้องเขียนซ้ำทุกครั้ง ให้เก็บเป็น script ในโฟลเดอร์ของ skill แล้วอ้างด้วย `${CLAUDE_SKILL_DIR}/script.mjs`
+6. เพิ่ม eval case (ด้านล่าง) เพื่อวัดว่า skill ช่วยจริงไหม
 
 ### เขียนเนื้อหา skill
 
-agent จะทำตาม skill แบบเดิมทุกครั้งก็ต่อเมื่อข้อความเปิดช่องให้ตีความได้น้อย กฎเหล่านี้มาจาก `writing-for-agents` (เริ่มจาก skill ของ mattpocock/skills) และ `writing-skills` ของ obra/superpowers (MIT ทั้งคู่) กับคำแนะนำการเขียน skill ของ Anthropic ข้อที่ script ตรวจได้ `tests/skills.test.mjs` ตรวจให้แล้ว
+agent จะทำตาม skill แบบเดิมทุกครั้งก็ต่อเมื่อข้อความเปิดช่องให้ตีความได้น้อย กฎเหล่านี้อยู่ใน skill `agent-instructions` โดยมีไอเดียจาก `writing-skills` ของ obra/superpowers และคำแนะนำการเขียน skill ของ Anthropic ข้อที่ script ตรวจได้ `tests/skills.test.mjs` ตรวจให้แล้ว
 
 - **description บอกว่าใช้เมื่อไร ไม่บอกว่าทำอย่างไร** ระบุสถานการณ์และคำที่ควรเปิด skill กรณีละหนึ่งอย่าง โดยเอาคำที่ชัดที่สุดขึ้นก่อน และไม่ต้องใส่ขั้นตอน superpowers พบว่า agent ที่ได้ description ซึ่งสรุปขั้นตอนไว้จะทำตามบทสรุปแล้วข้าม skill ไป เช่นรีวิวแค่รอบเดียวทั้งที่ skill กำหนดสองรอบ เทสจะ fail ถ้า description มีคำว่า "then" หรือ "step" ส่วน description ใช้ได้ผลหรือไม่ต้องวัด ไม่ใช่เถียงกัน skill `debug` ถูกหยิบใช้จาก bug report เพิ่มจาก 0 ใน 9 เป็น 9 ใน 9 หลังจากเปลี่ยน description ให้ขึ้นต้นด้วย "Use this first for any bug report" (design notes, 2026-10-23)
 - **ทุกขั้นจบด้วยสิ่งที่ agent มองเห็นได้** เขียน "Done when" ให้เป็นสิ่งที่สังเกตได้ เช่น output ของคำสั่ง ไฟล์ที่ต้องมีอยู่ หรือผลที่ออกเหมือนเดิมเมื่อรันซ้ำ คำว่า "เมื่อเข้าใจสาเหตุแล้ว" ทำให้ agent หยุดเร็วเกินไป แต่ "repro แดงตรงอาการที่ผู้ใช้เจอสองรอบติด" ไม่เปิดช่องนั้น ยิ่งเกณฑ์เข้ม (เช่น "ทุก route ที่แก้มี check") agent ก็ยิ่งต้องขุดลึก

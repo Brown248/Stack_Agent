@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { PLUGIN_NAME, SUPERPOWERS, checkIsolation, claudeEnv, claudeVersion, parseTranscript, repoRoot, resolveClaude } from "../ab/lib.mjs";
 import { scaffold } from "../../evals/scaffold.mjs";
 import { ConfigError, parseArgs } from "../lib/files.mjs";
-import { ITEMS, isRight, shippedSkills } from "./cases/skill-routing.mjs";
+import { CORE, ITEMS, isRight, shippedSkills } from "./cases/skill-routing.mjs";
 import { memoryNote, pickWorkBase } from "./work-dir.mjs";
 
 const USAGE = `usage: node scripts/micro/routing-live.mjs --model MODEL --budget USD [options]
@@ -58,7 +58,9 @@ export const bareName = (skill) => String(skill ?? "").replace(/^.*:/, "").trim(
 export function pickItems(items, { perSkill = 2, nearMiss = 3 } = {}) {
 	const groups = new Map();
 	items.forEach((item, index) => {
-		const key = item.ok.includes("none") ? "none" : item.ok[0];
+		// a request for a skill outside CORE (one of the skills that were typed-only until 2026-11-27) is sampled with
+		// the near-misses: the live run measures the core skills, and these stand next to them as the neighbours
+		const key = item.ok.includes("none") || !CORE.includes(item.ok[0]) ? "none" : item.ok[0];
 		if (!groups.has(key)) groups.set(key, []);
 		groups.get(key).push({ ...item, index: index + 1 });
 	});

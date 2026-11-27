@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [],
+  "fingerprints": [
+    {
+      "hash": "sha256:72a532b76a78dba4e5294913e71e05a9c22b95bc9577248fea3df3dbc2855900",
+      "rule_id": "TM1",
+      "file": "SKILL.md",
+      "reason": "false positive (2026-11-27): the match is `--skip-checks` in the command that reruns the test suite after each small move; the skill requires a full verify run before the first edit and after the last one and compares them"
+    }
+  ]
+}

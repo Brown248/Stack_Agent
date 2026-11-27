@@ -26,6 +26,7 @@ The shared thesis: move knowledge out of people's heads and prompts into structu
 | Shortest path = correct path | every rule must carry a `fix`, and the PostToolUse hook hands it to the agent right after the edit | guard config tests, hook tests |
 | Turn repeated review comments into rules | skill `correct` (architecture, then types, then guard, then tests, docs last) | skill instructions |
 | Skill mining: find what people keep correcting in past chats (from Lauren Tan's talk; pstack's Recall) | `scripts/mine-transcripts.mjs` reads the project's past Claude Code transcripts on this machine and lists user messages after an agent reply; skill `mine-corrections` groups the ones repeated across sessions and routes them like `reflect` | `tests/mine-transcripts.test.mjs`; on this repo's own sessions it found the "Thai only" correction |
+| SDLC and STLC as a map, not a method: each phase points at the skill or check that proves it, and the gaps are named | `docs/lifecycle.md`, skills `sdlc` and `stlc`; only the phases a change needs, no plan or test documents unless asked; skills for the gaps (requirements, case design, closure) wait for a run without the plugin that shows the failure | `tests/lifecycle-doc.test.mjs` (every skill the map names exists, English and Thai name the same skills), `tests/skills.test.mjs`; eval cases `sdlc-routing` and `stlc-routing`, not run yet |
 | Ratchet for shared repos | baseline counts, `--allow-increase`, `--compare-ref` | ratchet and compare-ref tests |
 | Sampling review instead of reviewing every PR | `scripts/sample-commits.mjs` + skill `sample-review` + agent `reviewer`, each commit read in its own checkout (`scripts/review-worktree.mjs`); the review log doubles as a ledger, so already-reviewed commits are skipped and files no review has covered are picked first | `tests/sample-commits.test.mjs`, `tests/review-findings.test.mjs` |
 | A bug fix starts from a repro that fails (from mattpocock/skills `diagnosing-bugs`, MIT) | skill `debug`: the repro is a verify check or test, so the against step proves it fails before the fix; `no-debug-tags` guard rule in every preset | `tests/presets.test.mjs`; one live run (below) |
@@ -36,7 +37,7 @@ The shared thesis: move knowledge out of people's heads and prompts into structu
 | Deterministic work in scripts, judgment to the agent | zero-dependency scripts for every repeatable step | the `npm test` suite in `tests/` |
 | Skills: small, composable, with scripts, getting better each use | the skills in `skills/`, `reflect` for improving them | `claude plugin validate --strict` |
 | A description says when, and a skill survives a compaction (from obra/superpowers, MIT) | descriptions name triggers only, without "then" or "step"; each SKILL.md under 20,000 characters | `tests/skills.test.mjs` |
-| Who may invoke a skill | `disable-model-invocation: true` on skills that write many files or cost money | skill frontmatter |
+| Who may invoke a skill | Any agent may start any skill (since 2026-11-27); a skill that changes the machine starts its description with "Use only when the user asks" | skill frontmatter, `tests/skills.test.mjs` |
 | A live layer between prompt and CI | `hooks/hooks.json`: PreToolUse (shell and edits to guard files), PostToolUse (after edits and after shell commands), Stop | `tests/hooks.test.mjs` |
 
 ## Left out on purpose
@@ -800,6 +801,52 @@ The owner pasted a link to alexknowshtml/claude-auto-handoff (MIT, 0.8.6). It is
 - A grader pattern cannot use inline flags such as `(?i)`; the regex is JavaScript.
 
 **Still open.** The mod's automation (a threshold, `/clear`, a viewer) is left to people who want to install it beside Stack Agent; verify evidence is a file tied to the code, so a fresh session still sees it, but no run of Stack Agent together with the mod was made.
+
+## Skill libraries, and every skill open to every agent (2026-11-27)
+
+**The problem.** `skills/` held 42 folders side by side. The owner could not see which were Stack Agent's own, which were daily engineering work, which were risky, and which were tried and set aside. 19 of the skills were typed-only, so an agent (the main one or a subagent) could not start them from a request, and a skill that needed one had to stop and ask the user to type it.
+
+**The idea taken.** mattpocock/skills (MIT) keeps its skills in bucket folders (`engineering/`, `productivity/`, `misc/`, `in-progress/`, `deprecated/`) and ships only some of them: its `.claude-plugin/plugin.json` lists each shipped skill folder in a `skills` array. Its ADR 0002 records that `claude plugin validate . --strict` passes with that array and that an install loads exactly the listed skills. The skill keeps its plain name (`/plugin:name`) whatever the folder.
+
+**What was done.**
+
+- Six libraries, named by the owner: `core` (Stack Agent itself), `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress`. The first four ship; `misc` (tied to TypeScript or Husky, against the rule that the plugin stays generic) and `in-progress` (beta skills taken from upstream on 2026-11-27: `loop-me`, `writing-fragments`, `software-factory`) stay in the repository. The list lives once, in `scripts/lib/skills.mjs`, and every script that walks the skills (`skill-scan`, `skill-usage`, the routing micro-test) reads it.
+- `plugin.json` names the 39 shipped skill folders. Tests fail when it and the shipped libraries disagree, when a folder under `skills/` is not a known library, when a name repeats across libraries, and when a library README misses a skill.
+- No skill sets `disable-model-invocation`. The 28 that did now have "Use when ..." descriptions with the words people type, and the five that install packages or change hooks or settings (`git-guardrails`, `setup-pre-commit`, `step-script`, `scaffold-exercises`, `migrate-to-shoehorn`) begin "Use only when the user asks". A SkillSpector baseline may hold an accepted risk only for a skill whose description begins that way (it was: only for a typed-only skill).
+- `which-skill` shows each skill's library instead of who starts it, and the skills that told the agent to ask the user to type another skill (`implement`, `implement-spec`, `retro`, `codebase-design`, `writing-for-agents`, `handoff`) now call it through the Skill tool.
+
+**The cost, stated.** Every shipped description is now in the model's context on every turn: 39 skills instead of 20. The risky skills rely on their description, not on a switch, to wait for the user.
+
+**Measured the same day.** A headless session with `--plugin-dir .` loaded exactly the 39 shipped skills and none from `misc` or `in-progress`. The routing micro-test (`skill-routing`, Haiku, 3 runs, all 39 descriptions listed) first scored 0.85, but every miss was a request the case still expected to route to none because its skill used to be hidden (`sample-review`, `stack-agent-init`, `correct`), or a small job that `tdd` or `domain-modeling` may now fairly take. With those expectations corrected it scored 0.99 (one bug report sent to `tdd` once in 102 answers; the control scored 0.48). The evals `sdlc-routing` and `stlc-routing` passed 3 of 3 with the skill loaded each time, and also 3 of 3 without the plugin, so they show the skills are found, not that they help.
+
+## addyosmani/agent-skills, claude-plugins-official, and a website cloner (2026-11-27)
+
+- **claude-plugins-official (Apache-2.0).** Anthropic's directory now takes third-party plugins only through claude.ai/directory/manage; pull requests there are not read, and its `marketplace.json` is shrinking to Anthropic's own plugins. Two of its plugins cover security in depth: `security-guidance` (warnings on edits, a diff review on Stop, a commit reviewer) and `claude-security` (a team of agents, threat models, pull request review in CI). So `security-review` stays a light review of one change, tied to `finding-verifier` and the guard, and its text now says to run those plugins too when they are installed and to merge their findings, never to install them itself.
+- **addyosmani/agent-skills (MIT).** Read again after the excuses table (out-of-scope). Its plugin evals check that a skill fires on something pasted with no skill named ("debug fires on pasted diff"). With every skill now open to the model, that is the other half of routing, next to obra/superpowers' test of a skill named by its bare name. Three read-only cases, runnable without Bash: `debug-fires-on-pasted-log`, `review-fires-on-pasted-diff`, and `skill-named-explicitly`. Its accessibility, performance, and observability skills are measurable and may fit later, after a run without the plugin shows agents getting them wrong.
+- **JCodesMore/ai-website-cloner-template (MIT).** Not taken (out-of-scope, "A template that clones websites").
+
+## Business flows (2026-11-27)
+
+**The problem.** The API map says which file handles an endpoint and the feature map says where something a user does lives, but nothing said how a business process runs across them: order, pay, ship, refund. An agent fixing one endpoint could break the next part of the process it never looked at, and a large task started without knowing which processes it touched. The owner asked that the system understand the business flow, and that it do so before any large task.
+
+**What was done.**
+
+- `.stack-agent/flow-map.md`: one table per flow with `Step`, `Where` (the feature map's place syntax), `State`, `Rule`, `Next`, and `Check`. `scripts/flow-map.mjs` reuses the feature map's place checks and fails when a place is gone, a check is not in `verify.json`, a `Next` names no step, a step repeats, or a table has the wrong columns; it notes steps with no check and steps nothing leads to, and `--strict` fails on unchecked steps. `init` vendors it, and the CI workflow runs it when the map exists.
+- The `business-flow` skill (core) reads the map first, drafts a missing flow from routes, state fields, transitions, jobs, tests, and checks, and asks the person for every rule the code cannot tell instead of writing one. Before a large task it names which flows and steps the work changes and which it must not break, and confirms that with the person.
+- `spec-to-checks`, `stlc`, `debug`, `code-review`, `sdlc`, `to-spec`, `grilling`, `implement`, `implement-spec`, and `wayfinder` read the flows the work touches; `debug` and `code-review` look at the step before and after the one that changed.
+- Eval case `business-flow-draft` (read-only).
+
+**Not claimed.** A map that passes `flow-map.mjs` points at real code and real checks; it does not prove the rules in its `Rule` column are enforced. That is what the checks it names are for.
+
+## Every skill our own: new names, no copied text (2026-11-27)
+
+**The ask.** The owner did not want skills copied in and kept: every skill renamed, brought up to date, and made part of Stack Agent's own system, and `THIRD_PARTY_NOTICES.md` removed.
+
+**What the license allowed.** MIT asks that the copyright and permission notice go with copies or substantial portions of the work; ideas, structure, and names of common practices carry no such duty. So the notice could go only once nothing copied was left. A comparison of each skill file with the file it began from (shared 8-word runs, and the longest shared run) found most skills at 0 to 3%, but the `step-script` template at 67% with a 560-word run of the original script, two format files and the architecture report template at about 20%, and runs of 12 to 44 words in eight skills. Those were written again from scratch until no shared run of 12 words or more was left other than technical strings (a command, a file or package name), and their facts were checked against the current tools.
+
+**Names.** All 26 skills that still carried the original names were renamed, including common ones (`tdd` is `test-first`, `pr` is `pr-body`), at the owner's choice. The rename script touched folders, front matter, `/stack-agent:` commands, Skill tool calls, `plugin.json`, the library READMEs, eval graders, tests, and SkillSpector baselines; the history in this file and the changelog keeps the old names.
+
+**Tests.** `tests/imported-skills.test.mjs`, which read the notice, is now `tests/skill-rules.test.mjs`: the risky skills still wait for the user, every Skill tool call names a skill that exists, the guide lists each skill in its real library, and no skill file names another collection or carries a credit block.
 
 ## Self-review log
 

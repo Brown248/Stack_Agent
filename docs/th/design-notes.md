@@ -26,6 +26,7 @@ Stack Agent เริ่มจากบันทึกสรุปทอล์�
 | ทางที่ขี้เกียจที่สุดต้องเป็นทางที่ถูก | ทุกกฎต้องมี `fix` และ hook PostToolUse ส่ง fix ให้ agent ทันทีหลังแก้ไฟล์ | เทสของ config และ hook |
 | เปลี่ยน comment ที่เตือนซ้ำให้เป็นกฎ | skill `correct` (ไล่จาก architecture → types → guard → test → docs) | ขั้นตอนใน skill |
 | Skill mining: หาว่าคนแก้ agent เรื่องอะไรซ้ำในแชตเก่า (จากทอล์กของ Lauren Tan และ Recall ใน pstack) | `scripts/mine-transcripts.mjs` อ่าน transcript เก่าของ Claude Code ของโปรเจกต์นี้ในเครื่อง และแสดงข้อความของผู้ใช้หลังคำตอบของ agent ส่วน skill `mine-corrections` จัดกลุ่มที่เกิดซ้ำข้ามหลาย session แล้วส่งต่อแบบเดียวกับ `reflect` | `tests/mine-transcripts.test.mjs` และเมื่อรันกับ session ของ repo นี้เอง เจอการแก้เรื่อง "คุยไทยเท่านั้น" |
+| SDLC และ STLC เป็นแผนที่ ไม่ใช่วิธีทำงานบังคับ: แต่ละเฟสชี้ไปที่ skill หรือ check ที่พิสูจน์เฟสนั้น และบอกชัดว่าเฟสไหนยังเป็นช่องว่าง | `docs/lifecycle.md` และ skill `sdlc` กับ `stlc` ใช้เฉพาะเฟสที่งานต้องใช้ ไม่เขียนเอกสารแผนหรือเอกสารทดสอบถ้าไม่มีคนขอ ส่วน skill สำหรับช่องว่าง (ความต้องการ, ออกแบบเคส, ปิดรอบ) รอจนรันแบบไม่มี plugin แล้วเห็นว่าพลาดจริง | `tests/lifecycle-doc.test.mjs` (ทุก skill ที่แผนที่พูดถึงมีอยู่จริง และหน้าไทยกับอังกฤษพูดถึงชุดเดียวกัน), `tests/skills.test.mjs` และ eval case `sdlc-routing` กับ `stlc-routing` ที่ยังไม่ได้รัน |
 | Ratchet สำหรับ repo ที่ใช้ร่วมกัน | baseline, `--allow-increase`, `--compare-ref` | เทส ratchet และ compare-ref |
 | สุ่มตรวจแทนการรีวิวทุก PR | `scripts/sample-commits.mjs`, skill `sample-review` และ agent `reviewer` โดยอ่านแต่ละ commit ใน checkout ของมันเอง (`scripts/review-worktree.mjs`) และใช้ review log เป็น ledger ข้าม commit ที่รีวิวแล้วและเลือกไฟล์ที่ยังไม่มีใครรีวิวก่อน | `tests/sample-commits.test.mjs`, `tests/review-findings.test.mjs` |
 | แก้บั๊กโดยเริ่มจาก repro ที่ fail (จาก mattpocock/skills `diagnosing-bugs`, MIT) | skill `debug`: repro เป็น check ของ verify หรือเทส ขั้น against จึงพิสูจน์ว่ามัน fail ก่อนแก้ และมีกฎ guard `no-debug-tags` ในทุก preset | `tests/presets.test.mjs` รันจริงหนึ่งครั้ง (ด้านล่าง) |
@@ -36,7 +37,7 @@ Stack Agent เริ่มจากบันทึกสรุปทอล์�
 | งานที่ผลตายตัวเป็น script งานที่ต้องคิดให้ agent | script ไม่มี dependency สำหรับทุกขั้นที่ทำซ้ำ | ชุดเทส `npm test` ใน `tests/` |
 | Skill เล็ก ต่อกันได้ มี script และดีขึ้นทุกครั้ง | skill ใน `skills/` และ `reflect` สำหรับปรับปรุง | `claude plugin validate --strict` |
 | description บอกว่าใช้เมื่อไร และ skill อยู่รอดหลัง compaction (จาก obra/superpowers, MIT) | description ระบุแค่จังหวะที่ใช้ ไม่มีคำว่า "then" หรือ "step" และ SKILL.md แต่ละไฟล์ยาวไม่ถึง 20,000 ตัวอักษร | `tests/skills.test.mjs` |
-| คุมว่าใครเรียก skill ได้ | `disable-model-invocation: true` สำหรับ skill ที่เขียนไฟล์หลายจุดหรือใช้เงิน | frontmatter ของ skill |
+| คุมว่าใครเรียก skill ได้ | agent ทุกตัวเรียก skill ไหนก็ได้ (ตั้งแต่ 2026-11-27) skill ที่แก้เครื่องขึ้นต้น description ว่า "Use only when the user asks" | frontmatter ของ skill, `tests/skills.test.mjs` |
 | ชั้นระหว่าง prompt กับ CI ตอนทำงาน | `hooks/hooks.json`: PreToolUse (คำสั่ง shell และการแก้ไฟล์ของ guard), PostToolUse (หลังแก้ไฟล์และหลังคำสั่ง shell), Stop | `tests/hooks.test.mjs` |
 
 ## ที่ตั้งใจไม่ทำ
@@ -800,6 +801,52 @@ autoharness, harness และ ruflo อ่านไปแล้วข้าง�
 - pattern ของ grader ใช้ inline flag อย่าง `(?i)` ไม่ได้ เพราะเป็น regex ของ JavaScript
 
 **ยังเปิดอยู่** ส่วนอัตโนมัติของ mod (เกณฑ์ `/clear` หน้าดู brief) ปล่อยให้คนที่อยากได้ติดตั้งไว้ข้าง Stack Agent หลักฐานจาก verify เป็นไฟล์ที่ผูกกับโค้ด session ใหม่จึงยังเห็น แต่ยังไม่ได้ลองรัน Stack Agent ร่วมกับ mod จริง
+
+## ห้องสมุด skill และเปิดให้ agent ทุกตัวเรียกทุก skill (2026-11-27)
+
+**ปัญหา** `skills/` มี 42 โฟลเดอร์วางเรียงกันระดับเดียว เจ้าของ repo ดูไม่ออกว่าตัวไหนเป็นของ Stack Agent เอง ตัวไหนเป็นงานวิศวกรรมประจำวัน ตัวไหนเสี่ยง และตัวไหนลองแล้ววางไว้ก่อน และมี 19 skill ที่ต้องให้คนพิมพ์เอง agent (ทั้งตัวหลักและ subagent) เลยเรียกจากคำขอไม่ได้ skill ที่ต้องใช้ตัวนั้นต้องหยุดแล้วขอให้ผู้ใช้พิมพ์แทน
+
+**ไอเดียที่หยิบมา** mattpocock/skills (MIT) เก็บ skill เป็นโฟลเดอร์ตามหมวด (`engineering/`, `productivity/`, `misc/`, `in-progress/`, `deprecated/`) และส่งไปกับ plugin เพียงบางหมวด โดยใน `.claude-plugin/plugin.json` มีช่อง `skills` ที่ไล่ path ของแต่ละ skill ที่ส่ง ADR 0002 ของเขาบันทึกว่า `claude plugin validate . --strict` ผ่าน และการติดตั้งโหลดเฉพาะ skill ที่อยู่ในรายการ ชื่อเรียกยังเป็น `/plugin:name` ไม่ว่าอยู่โฟลเดอร์ไหน
+
+**สิ่งที่ทำ**
+
+- หกห้องสมุดตามที่เจ้าของตั้งชื่อ: `core` (ตัว Stack Agent เอง), `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress` สี่ห้องแรกติดไปกับ plugin ส่วน `misc` (ผูกกับ TypeScript หรือ Husky ซึ่งขัดกับกฎที่ให้ plugin เป็นกลาง) และ `in-progress` (skill รุ่นทดลองที่นำมาจากต้นฉบับเมื่อ 2026-11-27: `loop-me`, `writing-fragments`, `software-factory`) อยู่ใน repo เท่านั้น รายชื่อห้องอยู่ที่เดียวคือ `scripts/lib/skills.mjs` และทุกสคริปต์ที่ไล่อ่าน skill (`skill-scan`, `skill-usage`, micro-test เรื่อง routing) อ่านจากตรงนั้น
+- `plugin.json` ระบุ 39 โฟลเดอร์ที่ส่ง เทสจะ fail ถ้ารายการนี้ไม่ตรงกับห้องที่ส่ง ถ้ามีโฟลเดอร์ใต้ `skills/` ที่ไม่ใช่ห้องที่รู้จัก ถ้าชื่อซ้ำข้ามห้อง หรือถ้า README ของห้องขาด skill
+- ไม่มี skill ไหนตั้ง `disable-model-invocation` แล้ว 28 ตัวที่เคยตั้งได้ description แบบ "Use when ..." พร้อมคำที่คนพิมพ์ ห้าตัวที่ติดตั้งแพ็กเกจหรือแก้ hook หรือ settings (`git-guardrails`, `setup-pre-commit`, `step-script`, `scaffold-exercises`, `migrate-to-shoehorn`) ขึ้นต้นว่า "Use only when the user asks" baseline ของ SkillSpector จะมี accepted risk ได้เฉพาะ skill ที่ description ขึ้นต้นแบบนี้ (เดิมคือเฉพาะ skill ที่ต้องพิมพ์เอง)
+- `which-skill` แสดงห้องสมุดของแต่ละ skill แทนว่าใครเป็นคนเริ่ม และ skill ที่เคยบอก agent ให้ขอผู้ใช้พิมพ์ skill อื่น (`implement`, `implement-spec`, `retro`, `codebase-design`, `writing-for-agents`, `handoff`) ตอนนี้เรียกผ่าน Skill tool เลย
+
+**ราคาที่ต้องจ่าย** description ของทุก skill ที่ส่งอยู่ใน context ของ model ทุกเทิร์น: 39 ตัว แทนที่จะเป็น 20 micro-test เรื่อง routing (`scripts/micro/cases/skill-routing.mjs`) อ่านรายการที่ส่งจริง รอบถัดไปที่รันจะวัดได้ว่า description ที่เพิ่มมาดึงคำขอออกจาก skill หลักหรือไม่ skill ที่เสี่ยงพึ่ง description ให้รอผู้ใช้ ไม่ได้พึ่งสวิตช์อีกแล้ว
+
+**วัดผลในวันเดียวกัน** session แบบ headless ที่ใช้ `--plugin-dir .` โหลด skill ที่ส่งไปครบ 39 ตัวพอดี และไม่มีตัวจาก `misc` หรือ `in-progress` micro-test เรื่อง routing (`skill-routing`, Haiku, 3 รอบ, เห็น description ทั้ง 39 ตัว) ได้ 0.85 ในรอบแรก แต่ทุกข้อที่พลาดเป็นคำขอที่เคสยังคาดว่าต้องตอบ none เพราะ skill เคยถูกซ่อน (`sample-review`, `stack-agent-init`, `correct`) หรือเป็นงานเล็กที่ `tdd` หรือ `domain-modeling` รับไปได้อย่างสมเหตุผล พอแก้ค่าที่คาดไว้แล้วได้ 0.99 (รายงานบั๊กถูกส่งไป `tdd` หนึ่งครั้งจาก 102 คำตอบ ส่วน control ได้ 0.48) eval `sdlc-routing` และ `stlc-routing` ผ่าน 3 จาก 3 และโหลด skill ทุกรอบ แต่แบบไม่มี plugin ก็ผ่าน 3 จาก 3 เหมือนกัน จึงบอกได้แค่ว่า Claude เจอ skill ยังไม่ได้บอกว่าช่วยให้ดีขึ้น
+
+## addyosmani/agent-skills, claude-plugins-official และตัวลอกเว็บไซต์ (2026-11-27)
+
+- **claude-plugins-official (Apache-2.0)** directory ของ Anthropic ตอนนี้รับ plugin ของคนอื่นผ่าน claude.ai/directory/manage เท่านั้น ไม่มีใครอ่าน pull request ที่นั่น และ `marketplace.json` ของเขาจะเหลือแค่ plugin ของ Anthropic เอง มีสอง plugin ที่ตรวจความปลอดภัยลึก: `security-guidance` (เตือนตอนแก้ไฟล์ รีวิว diff ตอน Stop และรีวิว commit) และ `claude-security` (ทีม agent, threat model, รีวิว PR ใน CI) `security-review` ของเราจึงเป็นการรีวิวงานชิ้นเดียวแบบเบา ผูกกับ `finding-verifier` และ guard และตอนนี้บอกให้รันสอง plugin นั้นด้วยถ้าติดตั้งไว้ แล้วรวมผลเข้ารายงาน โดยไม่ติดตั้งให้เอง
+- **addyosmani/agent-skills (MIT)** อ่านอีกรอบหลังเรื่องตารางข้ออ้าง (ดู out-of-scope) eval ของ plugin เขาตรวจว่า skill ทำงานเองเมื่อผู้ใช้วางของมาโดยไม่ได้เรียกชื่อ ("debug fires on pasted diff") ตอนนี้ model เรียก skill ได้ทุกตัว นี่จึงเป็นอีกครึ่งของการวัด routing คู่กับเทสของ obra/superpowers ที่เรียก skill ด้วยชื่อเปล่าๆ เพิ่มสามเคสแบบอ่านอย่างเดียว รันได้โดยไม่ต้องใช้ Bash: `debug-fires-on-pasted-log`, `review-fires-on-pasted-diff` และ `skill-named-explicitly` ส่วน skill ด้าน accessibility, performance และ observability ของเขาวัดผลได้ อาจเหมาะในอนาคต หลังจากรันแบบไม่มี plugin แล้วเห็นว่า agent ทำพลาดจริง
+- **JCodesMore/ai-website-cloner-template (MIT)** ไม่หยิบ (ดู out-of-scope หัวข้อ "template ที่ลอกเว็บไซต์")
+
+## ขั้นตอนธุรกิจ (business flow) (2026-11-27)
+
+**ปัญหา** API map บอ อยู่ไฟล์ไหน feature map บอกว่าสิ่งที่ผู้ใช้ทำอยู่ตรงไหน แต่ไม่มีอะไรบอกว่าขั้นตอนธุรกิจวิ่งข้ามสิ่งเหล่านั้นยังไง เช่น สั่งซื้อ จ่ายเงิน จัดส่ง คืนเงิน agent ที่แก้ endpoint หนึ่งเลยอาจทำขั้นถัดไปพังโดยไม่เคยดู และงานใหญ่เริ่มโดยไม่รู้ว่ากระทบขั้นตอนไหนบ้าง เจ้าของ repo ขอให้ระบบเข้าใจ business flow และให้ทำความเข้าใจก่อนเริ่มงานใหญ่ทุกครั้ง
+
+**สิ่งที่ทำ**
+
+- `.stack-agent/flow-map.md`: หนึ่งตารางต่อหนึ่ง flow มีคอลัมน์ `Step`, `Where` (เขียนตำแหน่งแบบเดียวกับ feature map), `State`, `Rule`, `Next` และ `Check` ส่วน `scripts/flow-map.mjs` ใช้ตัวตรวจตำแหน่งของ feature map และ fail เมื่อตำแหน่งหายไป check ไม่มีใน `verify.json` `Next` ชี้ไปขั้นที่ไม่มี ชื่อขั้นซ้ำ หรือคอลัมน์ไม่ถูก บอกขั้นที่ไม่มี check และขั้นที่ไม่มีอะไรนำไปถึง `--strict` จะ fail เมื่อมีขั้นที่ไม่มี check `init` คัดลอกสคริปต์ไปให้ และ workflow CI รันเมื่อมีไฟล์แผนที่
+- skill `business-flow` (ห้อง core) อ่านแผนที่ก่อน ร่าง flow ที่ยังไม่มีจาก route ฟิลด์สถานะ การเปลี่ยนสถานะ job เทส และ check และถามคนทุกกฎที่โค้ดบอกไม่ได้ ไม่แต่งเอง ก่อนงานใหญ่จะบอกว่างานแก้ flow และขั้นไหน และห้ามทำอะไรพัง แล้วให้คนยืนยัน
+- `spec-to-checks`, `stlc`, `debug`, `code-review`, `sdlc`, `to-spec`, `grilling`, `implement`, `implement-spec` และ `wayfinder` อ่าน flow ที่งานแตะ `debug` กับ `code-review` ดูขั้นก่อนและหลังขั้นที่เปลี่ยนด้วย
+- eval case `business-flow-draft` (อ่านอย่างเดียว)
+
+**ที่ไม่ได้อ้าง** แผนที่ที่ผ่าน `flow-map.mjs` ชี้ไปที่โค้ดและ check ที่มีอยู่จริง แต่ไม่ได้พิสูจน์ว่ากฎในคอลัมน์ `Rule` ถูกบังคับใช้จริง หน้าที่นั้นเป็นของ check ที่ชื่ออยู่ในแผนที่
+
+## skill ทุกตัวเป็นของเราเอง: ชื่อใหม่ ไม่มีข้อความคัดลอก (2026-11-27)
+
+**ที่ขอ** เจ้าของ repo ไม่ต้องการ skill ที่คัดลอกมาเก็บไว้ ให้เปลี่ยนชื่อทุกตัว อัปเดตให้ทันปัจจุบัน ทำให้เป็นระบบของ Stack Agent เอง และลบ `THIRD_PARTY_NOTICES.md`
+
+**สัญญาอนุญาตอนุญาตแค่ไหน** MIT ขอให้แนบข้อความลิขสิทธิ์และข้อความอนุญาตไปกับสำเนาหรือส่วนสำคัญของงาน แต่ไอเดีย โครงสร้าง และชื่อของแนวปฏิบัติทั่วไปไม่มีเงื่อนไขนี้ จึงลบ notice ได้ก็ต่อเมื่อไม่เหลือส่วนที่คัดลอกแล้ว ผลเทียบแต่ละไฟล์กับไฟล์ต้นทาง (วลียาว 8 คำที่ซ้ำกัน และวลีซ้ำที่ยาวที่สุด) พบว่า skill ส่วนใหญ่ซ้ำแค่ 0 ถึง 3% แต่ template ของ `step-script` ซ้ำ 67% มีช่วงยาว 560 คำจากสคริปต์ต้นฉบับ ไฟล์รูปแบบสองไฟล์และ template รายงานสถาปัตยกรรมซ้ำราว 20% และมีวลี 12 ถึง 44 คำอยู่ใน skill แปดตัว ไฟล์เหล่านี้ถูกเขียนใหม่ตั้งแต่ต้นจนไม่เหลือวลีซ้ำยาว 12 คำขึ้นไป นอกจากข้อความทางเทคนิค (คำสั่ง ชื่อไฟล์ ชื่อแพ็กเกจ) และตรวจข้อเท็จจริงกับเครื่องมือปัจจุบัน
+
+**ชื่อ** skill 26 ตัวที่ยังใช้ชื่อเดิมถูกเปลี่ยนชื่อทั้งหมด รวมชื่อทั่วไปด้วย (`tdd` เป็น `test-first`, `pr` เป็น `pr-body`) ตามที่เจ้าของเลือก สคริปต์เปลี่ยนชื่อแก้โฟลเดอร์ front matter คำสั่ง `/stack-agent:` การเรียกผ่าน Skill tool `plugin.json` README ของห้องสมุด grader ของ eval เทส และ baseline ของ SkillSpector ส่วนประวัติในไฟล์นี้และ changelog ยังใช้ชื่อเก่า
+
+**เทส** `tests/imported-skills.test.mjs` ที่อ่าน notice กลายเป็น `tests/skill-rules.test.mjs`: skill ที่เสี่ยงยังรอผู้ใช้ ทุกการเรียกผ่าน Skill tool ชี้ไปที่ skill ที่มีอยู่จริง คู่มือระบุห้องสมุดของแต่ละ skill ถูกต้อง และไม่มีไฟล์ skill ไหนเอ่ยชื่อชุด skill อื่นหรือมีบล็อกเครดิต
 
 ## บันทึกการตรวจงานตัวเอง
 

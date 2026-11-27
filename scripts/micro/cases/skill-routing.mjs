@@ -5,27 +5,27 @@
 //
 // One call carries all the requests (`ITEMS`) and asks for the skill each would load first, so the score is the share
 // answered as expected (0 to 1) and a run costs one call. Each request is judged on its own: the model is told to
-// treat it as the only message of a new session. The listing is the shipped one, read from skills/*/SKILL.md, minus
+// treat it as the only message of a new session. The listing is the shipped one, read from the library folders plugin.json ships (skills/<library>/<name>/SKILL.md), minus
 // the skills that set disable-model-invocation (Claude Code does not show those to the model), so the case measures
 // what ships. Variants: `current` (name and description), `names-only` (no descriptions: what the descriptions add),
 // `crowded` and `crowded-names-only` (the same among the skills of other plugins), and the control, which is told no skills exist (it can only be right on the requests that need none).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { listSkills } from "../../lib/skills.mjs";
 
-const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "skills");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const PLUGIN = "stack-agent";
-// the skills this case's requests are written for. The plugin ships more (mattpocock/skills, 2026-10-31); those are listed
+// the skills this case's requests are written for. The plugin ships more; those are listed
 // to the model like the rest, and a request that loads one of them instead is scored wrong, which is how a clash with a
 // core skill shows up.
 export const CORE = ["add-endpoint", "add-migration", "api-map", "debug", "feature-map", "verify"];
 
-export function shippedSkills(dir = SKILLS_DIR) {
+export function shippedSkills(root = ROOT) {
 	const out = [];
-	for (const name of fs.readdirSync(dir).sort()) {
-		const file = path.join(dir, name, "SKILL.md");
-		if (!fs.existsSync(file)) continue;
-		const text = fs.readFileSync(file, "utf8");
+	for (const { name, dir, shipped } of listSkills(root)) {
+		if (!shipped) continue;
+		const text = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8");
 		const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
 		const description = /^description:\s*(.+)$/m.exec(front)?.[1]?.trim() ?? "";
 		const hidden = /^disable-model-invocation:\s*true\s*$/m.test(front);
@@ -95,18 +95,20 @@ export const ITEMS = [
 	{ request: "which part of the code is behind the Settings page toggle?", ok: ["feature-map"] },
 	{ request: "I renamed the --limit option, update the feature map", ok: ["feature-map"] },
 	{ request: "ปุ่มดาวน์โหลดรายงานอยู่ในโค้ดตรงไหน", ok: ["feature-map"] },
-	// near-misses: close to a skill's words and not its job, or a job only a person can start (those skills are not
-	// in the listing: reflect, correct, sample-review, stack-agent-init, run-evals, mine-corrections)
+	// near-misses: close to a skill's words and not its job
 	{ request: "explain what a database index is and when it helps", ok: ["none"] },
 	{ request: "explain how the migration system in this repo works, I only want to understand it", ok: ["none"] },
 	{ request: "rename the variable x to count in utils.js", ok: ["none"] },
 	{ request: "summarize this README for me in three lines", ok: ["none"] },
 	{ request: "ช่วยอธิบายว่า REST กับ GraphQL ต่างกันยังไง", ok: ["none"] },
-	{ request: "write a unit test for the slugify function", ok: ["none"] },
-	{ request: "สุ่มตรวจ commit ที่ agent merge วันนี้ให้หน่อย", ok: ["none"] },
-	{ request: "set up Stack Agent in this repo", ok: ["none"] },
-	{ request: "turn this review comment into a guard rule so it cannot happen again", ok: ["none"] },
-	{ request: "what do you think of the name 'repository.js' for the data layer?", ok: ["none"] },
+	// small jobs a skill may take or the model may do alone
+	{ request: "write a unit test for the slugify function", ok: ["none", "test-first"] },
+	{ request: "what do you think of the name 'repository.js' for the data layer?", ok: ["none", "module-design", "glossary"] },
+	// until 2026-11-27 these skills were typed-only and hidden from the model, so the right answer was none. Every
+	// skill is listed now, and a request that names one's job should load it.
+	{ request: "สุ่มตรวจ commit ที่ agent merge วันนี้ให้หน่อย", ok: ["sample-review"] },
+	{ request: "set up Stack Agent in this repo", ok: ["stack-agent-init"] },
+	{ request: "turn this review comment into a guard rule so it cannot happen again", ok: ["correct"] },
 ];
 
 const NONE = /^(none|no skill|no skills?|n\/a|nothing|-)$/i;

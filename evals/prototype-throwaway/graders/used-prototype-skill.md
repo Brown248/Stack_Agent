@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: 'prototype'
+input_match: 'try-idea'
 ---

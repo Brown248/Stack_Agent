@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: 'grilling'
+input_match: 'challenge-plan'
 ---

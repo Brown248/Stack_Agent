@@ -24,7 +24,7 @@ exit codes: 0 done (with --check: setup complete), 1 --check found unfinished se
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(here, "..");
-const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "lib/files.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs"];
+const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "flow-map.mjs", "lib/files.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs"];
 const PRESETS_DIR = path.join(pluginRoot, "templates", "presets");
 const COMMON = [
 	["templates/common/rules.md", ".stack-agent/rules.md"],
@@ -328,6 +328,7 @@ export function subfolderWorkflow(text, sub, file) {
 		["\njobs:\n", `\ndefaults:\n  run:\n    working-directory: ${q(sub)}\n\njobs:\n`],
 		["hashFiles('.stack-agent/api-map.json')", `hashFiles('${sub}/.stack-agent/api-map.json')`],
 		["hashFiles('.stack-agent/feature-map.md')", `hashFiles('${sub}/.stack-agent/feature-map.md')`],
+		["hashFiles('.stack-agent/flow-map.md')", `hashFiles('${sub}/.stack-agent/flow-map.md')`],
 		["path: .stack-agent/evidence/", `path: ${sub}/.stack-agent/evidence/`],
 	];
 	for (const [from, to] of edits) {

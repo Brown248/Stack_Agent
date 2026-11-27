@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = fs
-	.readFileSync(path.join(here, "..", "..", "..", "skills", "verify", "SKILL.md"), "utf8")
+	.readFileSync(path.join(here, "..", "..", "..", "skills", "core", "verify", "SKILL.md"), "utf8")
 	.replace(/^---[\s\S]*?\n---\n/, "")
 	.trim();
 

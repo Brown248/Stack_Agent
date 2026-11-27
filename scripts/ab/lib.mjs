@@ -201,8 +201,16 @@ export function makeArmPlugin(arm, pluginDir, outDir, { superpowers } = {}) {
 			return !EXCLUDED.some((x) => r === x || r.startsWith(`${x}/`));
 		},
 	});
-	if (arm === "hooks-only") fs.rmSync(path.join(dest, "skills"), { recursive: true, force: true });
-	else fs.rmSync(path.join(dest, "hooks", "hooks.json"), { force: true });
+	if (arm === "hooks-only") {
+		fs.rmSync(path.join(dest, "skills"), { recursive: true, force: true });
+		// plugin.json names each skill folder, and a list of folders that are gone would not load
+		const manifest = path.join(dest, ".claude-plugin", "plugin.json");
+		if (fs.existsSync(manifest)) {
+			const json = JSON.parse(fs.readFileSync(manifest, "utf8"));
+			delete json.skills;
+			fs.writeFileSync(manifest, `${JSON.stringify(json, null, 2)}\n`);
+		}
+	} else fs.rmSync(path.join(dest, "hooks", "hooks.json"), { force: true });
 	return dest;
 }
 

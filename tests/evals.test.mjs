@@ -39,9 +39,9 @@ test("every eval case has a case.yaml named after its folder, a prompt with allo
 	}
 });
 
-test("a skill a person must start is started by name in its eval prompt", () => {
+test("the correct and reflect evals start their skill by name, as a person would", () => {
 	for (const [name, skill] of [["correct-error-body", "correct"], ["reflect-lessons", "reflect"]]) {
-		assert.match(fs.readFileSync(path.join(repoRoot, "skills", skill, "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
+		assert.ok(fs.existsSync(path.join(repoRoot, "skills", "core", skill, "SKILL.md")), skill);
 		assert.match(fs.readFileSync(path.join(evalsDir, name, "prompt.md"), "utf8"), new RegExp(`^/stack-agent:${skill}\\b`, "m"), name);
 	}
 });
@@ -181,7 +181,7 @@ test("correct-error-body leaves the same mistake and its review fix twice in his
 
 test("sample-review has no eval case on purpose: its checkout cannot be made in the eval sandbox", () => {
 	assert.ok(!cases.some((c) => /sample-review|review-spec/.test(c)));
-	assert.match(fs.readFileSync(path.join(repoRoot, "skills/run-evals/SKILL.md"), "utf8"), /sample-review/);
+	assert.match(fs.readFileSync(path.join(repoRoot, "skills/core/run-evals/SKILL.md"), "utf8"), /sample-review/);
 });
 
 // Where the plugin's Stop hook keeps the agent on verification, as in the eval sandbox where .stack-agent/ is

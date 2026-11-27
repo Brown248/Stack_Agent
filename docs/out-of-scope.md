@@ -6,7 +6,7 @@ Ideas from the original talks that were left out (auto-merge, browser control, c
 
 [ภาษาไทย](th/out-of-scope.md)
 
-**Exception, 2026-10-31.** The owner of this repository had 28 skills that began as mattpocock/skills imported into `skills/` anyway, and later renamed and rewritten them as their own (see `THIRD_PARTY_NOTICES.md`). They cut across three entries below: "Skills built on an issue tracker", "Tools that need `npm install`", and "One development methodology for every project". Those entries stay as the reasons the imported skills are a risk; the problems this causes are listed in `design-notes.md` ("31 skills of mattpocock/skills" and "Making the imported skills ours"), to be planned and fixed. The core is unchanged: the hooks, `verify`, the guard, and the vendored scripts still need no tracker and no install.
+**Exception, 2026-10-31.** The owner of this repository had 28 skills that began as mattpocock/skills imported into `skills/` anyway, and later renamed and rewrote them as their own; on 2026-11-27 the last copied text and code were rewritten, every skill was renamed, and the notice was removed. They cut across three entries below: "Skills built on an issue tracker", "Tools that need `npm install`", and "One development methodology for every project". Those entries stay as the reasons the imported skills are a risk; the problems this causes are listed in `design-notes.md` ("31 skills of mattpocock/skills" and "Making the imported skills ours"), to be planned and fixed. The core is unchanged: the hooks, `verify`, the guard, and the vendored scripts still need no tracker and no install.
 
 ## A bootstrap prompt injected into every session
 
@@ -28,7 +28,7 @@ Ideas from the original talks that were left out (auto-merge, browser control, c
 
 ## Skills built on an issue tracker
 
-- **Source:** mattpocock/skills (`triage`, `to-tickets`, `to-spec`, `wayfinder`, `implement-spec`, `setup-workflow`), which read and write issues through `gh` or `glab` and a per-repo tracker doc.
+- **Source:** mattpocock/skills (`sort-issues`, `split-tickets`, `write-spec`, `plan-large-work`, `build-spec`, `setup-workflow`), which read and write issues through `gh` or `glab` and a per-repo tracker doc.
 - **Why not:** Stack Agent assumes no tracker, host, or CLI beyond git and Node.
 - **Instead:** a spec comes from the commit message or a file (`sample-review`, the reviewer's `spec` source).
 
@@ -78,7 +78,13 @@ Ideas from the original talks that were left out (auto-merge, browser control, c
 
 - **Source:** alexknowshtml/claude-auto-handoff (MIT, v0.8.6, https://github.com/alexknowshtml/claude-auto-handoff): a Claude Code mod (a function-hook plugin that needs a Claude Code build with mods). At a context threshold (160k tokens by default) it has Haiku write a structured brief to disk, refuses further tool calls, runs `/clear`, and seeds the new session with a line pointing at the brief. It also has a panel above the prompt, a brief viewer served on a Tailscale IP, and a status-line link.
 - **Why not:** it is a separate product about the life of a session, written in TypeScript and TSX, with a model call of its own, a web server, and a dependency on a Claude Code build feature. That breaks "plain Node ESM, no install step, generic". Running `/clear` for the user is also not a check of the work. It does not clash with Stack Agent: verify evidence is a file tied to the code, so a fresh session still sees it.
-- **Instead:** the typed-only `handoff` skill, which now takes three ideas from the mod's brief template: the user's last request copied word for word, with whether it was answered; assumptions to verify, each with the command that checks it, plus a confidence line; and a state read from commands (`git status`, `git log`, `verify --evidence-status`, running processes) with "not checked" in place of memory. Anyone who wants automatic handoffs can install the mod beside Stack Agent.
+- **Instead:** the `pass-work` skill, which now takes three ideas from the mod's brief template: the user's last request copied word for word, with whether it was answered; assumptions to verify, each with the command that checks it, plus a confidence line; and a state read from commands (`git status`, `git log`, `verify --evidence-status`, running processes) with "not checked" in place of memory. Anyone who wants automatic handoffs can install the mod beside Stack Agent.
+
+## A template that clones websites
+
+- **Source:** JCodesMore/ai-website-cloner-template (MIT): a Next.js project with one agent skill that copies the look and content of a website given its address.
+- **Why not:** it is a product for one framework, not a check, so it breaks "generic", and verify, guard, and the hooks have nothing to hold on to. Copying another site's design, text, and images also raises copyright and brand questions that a plugin template should not hand to every adopter.
+- **Instead:** nothing taken.
 
 ## Fixing the legacy violation in the sample backend
 

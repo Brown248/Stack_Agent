@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: 'codebase-design'
+input_match: 'module-design'
 ---

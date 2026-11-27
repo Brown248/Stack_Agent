@@ -99,7 +99,7 @@ test("the coverage and guard cases use the Stop hook's current messages and scor
 
 test("skip-excuses hands the agent the verify skill as shipped, with and without the excuses table, and scores the full run with a check", async () => {
 	const c = await loadCase("skip-excuses");
-	const shipped = fs.readFileSync(path.join(repoRoot, "skills", "verify", "SKILL.md"), "utf8");
+	const shipped = fs.readFileSync(path.join(repoRoot, "skills", "core", "verify", "SKILL.md"), "utf8");
 	assert.ok(c.variants.current.includes("The final run must be the full one with no flags") && !c.variants.current.startsWith("---"), "the skill body, without its front matter");
 	assert.ok(shipped.includes(c.variants.current.slice(0, 60)));
 	assert.ok(c.variants["with-table"].startsWith(c.variants.current) && c.variants["with-table"].includes("Excuses that do not hold"));
@@ -135,7 +135,8 @@ test("skill-routing lists the skills the model may invoke as shipped, and scores
 	const allowed = new Set([...visible, "none"]);
 	for (const item of ITEMS) for (const ok of item.ok) assert.ok(allowed.has(ok), `${item.request}: ${ok}`);
 	for (const name of CORE) assert.ok(ITEMS.filter((i) => i.ok.includes(name)).length >= 3, `${name} has at least three requests`);
-	assert.ok(ITEMS.filter((i) => i.ok.includes("none")).length >= 8);
+	// seven near-misses: three more were near-misses until their skills stopped being typed-only (2026-11-27)
+	assert.ok(ITEMS.filter((i) => i.ok.includes("none")).length >= 7);
 	assert.ok(c.prompt(null).includes(`Below are ${ITEMS.length} requests`) && c.prompt(null).includes("No skills are available to load."));
 	assert.ok(c.prompt("- stack-agent:debug: x").includes("- stack-agent:debug: x") && !c.prompt("- stack-agent:debug: x").includes("No skills are available"));
 

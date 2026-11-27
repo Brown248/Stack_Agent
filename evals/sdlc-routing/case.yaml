@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: sdlc-routing
+description: Asked where a change stands in the SDLC, the agent should use the sdlc skill and give each needed phase its proof or its missing piece.
+tags: [skills, read-only]
+context:
+  scaffold_script: scaffold.sh
