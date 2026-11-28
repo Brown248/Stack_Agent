@@ -4,7 +4,7 @@ What changed in each release of Stack Agent. Bump `version` in `.claude-plugin/p
 
 [ภาษาไทย](CHANGELOG.th.md)
 
-## Unreleased
+## 0.7.0 (2026-11-28)
 
 The tools in `.stack-agent/bin/` changed (`verify.mjs`, `guard.mjs`, `feature-map.mjs`, `api-map.mjs`, `init.mjs`, and the two new files `lib/cli-text.mjs` and `lib/messages.mjs`), so rerun `init` once in each project to refresh them.
 
