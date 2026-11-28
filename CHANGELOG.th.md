@@ -4,7 +4,7 @@
 
 [English](CHANGELOG.md)
 
-## ยังไม่ออกรุ่น
+## 0.7.0 (2026-11-28)
 
 เครื่องมือใน `.stack-agent/bin/` เปลี่ยน (`verify.mjs`, `guard.mjs`, `feature-map.mjs`, `api-map.mjs`, `init.mjs` และไฟล์ใหม่สองไฟล์ `lib/cli-text.mjs` กับ `lib/messages.mjs`) จึงให้รัน `init` ใหม่หนึ่งครั้งในแต่ละโปรเจคเพื่อรีเฟรช
 
