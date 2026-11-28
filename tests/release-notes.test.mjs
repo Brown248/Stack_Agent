@@ -156,6 +156,37 @@ test("this repository's own version files and changelogs pass, so the next relea
 	assert.match(JSON.parse(r.text).notes, /CHANGELOG\.th\.md/);
 });
 
+test("--check only checks: a one-line summary, no notes, and nothing written", () => {
+	const dir = project("1.2.3", { tags: ["v1.0.0"] });
+	const file = path.join(dir, "gh-output.txt");
+	const out = path.join(dir, "notes.md");
+	const r = run(dir, ["--tag", "v1.2.3", "--check", "--out", out, "--github-output", file]);
+	assert.equal(r.code, 0, r.text);
+	assert.match(r.text, /^release-notes: v1\.2\.3 is consistent \(release, the latest\)$/);
+	assert.ok(!fs.existsSync(out) && !fs.existsSync(file), "nothing written");
+	assert.equal(run(dir, ["--tag", "v1.2.4", "--check"]).code, 1, "a mismatch is still refused");
+});
+
+// The notes of v0.5.1 to v0.5.3 were pasted into GitHub by hand and differ from the changelog only by blank lines and
+// line endings. This takes the real CHANGELOG.md as it was for 0.5.3, with CRLF endings, and checks the notes are that
+// section, line for line once blank lines are left out.
+test("the section is extracted from a CRLF changelog: the real 0.5.3 section, blank lines and line endings aside", () => {
+	const real = fs.readFileSync(path.join(repoRoot, "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n");
+	const start = real.indexOf("\n## 0.5.3 ");
+	assert.ok(start > 0, "the real changelog has a 0.5.3 section");
+	const fromSection = real.slice(start + 1);
+	const expected = fromSection.slice(fromSection.indexOf("\n") + 1, fromSection.indexOf("\n## ", 1));
+	const dir = project("0.5.3");
+	write(dir, "CHANGELOG.md", `${real.slice(0, real.indexOf("\n## ") + 1)}${fromSection}`.replace(/\n/g, "\r\n"));
+	const r = run(dir, ["--tag", "v0.5.3", "--json"]);
+	assert.equal(r.code, 0, r.text);
+	const notes = JSON.parse(r.text).notes;
+	assert.ok(!notes.includes("\r"), "no CR in the notes");
+	const lines = (t) => t.split("\n").filter((l) => l.trim() !== "");
+	assert.deepEqual(lines(notes).slice(0, -1), lines(expected));
+	assert.match(lines(notes).at(-1), /^ภาษาไทย: \[CHANGELOG\.th\.md\]\(https:\/\/github\.com\/Acme\/Widget\/blob\/v0\.5\.3\/CHANGELOG\.th\.md\)$/);
+});
+
 // ---- the workflow ----------------------------------------------------------------------------------------------
 
 const workflow = () => fs.readFileSync(path.join(repoRoot, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");

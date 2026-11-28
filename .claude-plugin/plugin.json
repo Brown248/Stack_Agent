@@ -26,6 +26,7 @@
     "./skills/core/business-flow",
     "./skills/core/correct",
     "./skills/core/feature-map",
+    "./skills/core/lesson-inbox",
     "./skills/core/mine-corrections",
     "./skills/core/office",
     "./skills/core/reflect",

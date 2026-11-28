@@ -313,7 +313,7 @@ Rules for working on this repo are in [.claude/CLAUDE.md](.claude/CLAUDE.md).
 
 To measure a change to a skill description or a message wording with real Claude calls (they cost money; each command prints the most it can spend first), see [docs/customizing.md](docs/customizing.md): `npm run micro:routing` (does a request load the right skill first), `npm run micro` and `npm run tune` (the wording of one message), and `npm run ab` (a whole session).
 
-To release: in a pull request, bump `version` in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `package.json`, and retitle the top section of both changelogs to that version (a check in `.github/workflows/release.yml` runs on the pull request and says what is off). After it is merged, push the tag. The same workflow then checks the tag against those files and creates the GitHub Release from the changelog section, marked Latest only if it is the highest version.
+To release: in a pull request, bump `version` in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `package.json`, and retitle the top section of both changelogs to that version (a check in `.github/workflows/release.yml` runs on the pull request and says what is off). After it is merged, push the tag. The same workflow then checks the tag against those files and creates the GitHub Release from the changelog section, marked Latest only if it is the highest version. Details, including a backfill by hand: [docs/releasing.md](docs/releasing.md).
 
 ```bash
 git tag -a vX.Y.Z -m "Stack Agent X.Y.Z" && git push origin vX.Y.Z

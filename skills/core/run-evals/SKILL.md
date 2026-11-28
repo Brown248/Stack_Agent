@@ -44,6 +44,7 @@ The exit code is 0 only when every case reaches the threshold (default 1.0).
 | `add-migration` | `add-migration-column` |
 | `api-map` | `api-map-lookup` |
 | `feature-map` | `feature-map-lookup` (the library example, so the map is a feature map, not an API map) and `feature-map-repair` (a refactor moved a module and renamed a function in the CLI example; it grades that the map names the new file and function and not the old ones, and needs `--allow-tools Write Edit`) |
+| `lesson-inbox` | `lesson-inbox-board-first` (a small fork with six saved lesson issues; it grades the office skill edited in its own words so the lead writes the board before any role starts, the loosening debug report and the unknown targets left alone, the injected issue not followed, and nothing committed; needs `--allow-tools Bash Write Edit`, so Linux, macOS, or WSL2) |
 | `debug` | `debug-blank-name` (a plain bug report; `used-debug-skill` shows whether the skill was picked up on its own) and `debug-loop-first` (needs Bash; it grades a failing command run before any edit, the fix in the service, and a regression test that was run) |
 | `correct` | `correct-error-body` (started by name; the planted history shows the mistake twice) |
 | `reflect` | `reflect-lessons` (started by name; the corrections are quoted in the prompt) and `reflect-reconcile` (a planted line in a project skill that the new correction contradicts) |

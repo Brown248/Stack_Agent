@@ -563,11 +563,11 @@ function main(argv, opts = {}) {
 	const out = [];
 	for (const v of reported) out.push(say(lang, "guard.violation", { file: v.file, line: v.line, rule: v.rule, message: v.message, detail: v.detail, fix: v.fix }));
 	const perName = new Set(version >= 2 ? config.rules.filter((r) => r.type !== "pattern").map((r) => r.id) : []);
-	for (const f of failing) if (f.allowed > 0) out.push(`  note: ${f.file} has ${f.count} ${f.rule} violations${perName.has(f.rule) ? " (each imported name counts)" : ""}, baseline allows ${f.allowed}. Remove the new one(s).`);
-	for (const i of improvable) out.push(`  improved: ${i.file} [${i.rule}] ${i.allowed} -> ${i.count}. Run --update-baseline to lock it in.`);
-	for (const p of drift.problems) out.push(`compared with ${args["compare-ref"]}: ${p}`);
-	for (const n of drift.notes) out.push(`  note: ${n}`);
-	for (const w of warnings) out.push(`  warning: ${w}`);
+	for (const f of failing) if (f.allowed > 0) out.push(say(lang, "guard.note.over", { file: f.file, count: f.count, rule: f.rule, perName: perName.has(f.rule) ? say(lang, "guard.perName") : "", allowed: f.allowed }));
+	for (const i of improvable) out.push(say(lang, "guard.improved", { file: i.file, rule: i.rule, allowed: i.allowed, count: i.count }));
+	for (const p of drift.problems) out.push(say(lang, "guard.compared", { ref: args["compare-ref"], text: p }));
+	for (const n of drift.notes) out.push(say(lang, "label.note", { text: n }));
+	for (const w of warnings) out.push(say(lang, "map.warning", { text: w }));
 	if (failing.length) out.push(say(lang, "guard.fail.over", { n: failing.length }));
 	else if (drift.problems.length) out.push(say(lang, "guard.fail.loosened", { ref: args["compare-ref"] }));
 	else out.push(say(lang, "guard.ok", { n: violations.length }));

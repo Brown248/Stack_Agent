@@ -312,7 +312,7 @@ claude plugin validate . --strict
 
 ถ้าจะวัดผลของการแก้คำอธิบาย skill หรือถ้อยคำของข้อความด้วยการเรียก Claude จริง (เสียเงิน แต่ละคำสั่งพิมพ์ยอดสูงสุดที่อาจใช้ก่อนเสมอ) ดู [docs/th/customizing.md](docs/th/customizing.md): `npm run micro:routing` (คำขอหนึ่งโหลด skill ที่ถูกก่อนหรือไม่), `npm run micro` กับ `npm run tune` (ถ้อยคำของข้อความหนึ่งข้อ) และ `npm run ab` (ทั้ง session)
 
-วิธีออกรุ่น: ใน pull request ให้เปลี่ยน `version` ใน `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` และ `package.json` และเปลี่ยนหัวข้อบนสุดของ changelog ทั้งสองภาษาเป็นเวอร์ชันนั้น (มีขั้นตรวจใน `.github/workflows/release.yml` รันบน pull request และบอกว่าอะไรไม่ตรง) พอ merge แล้วให้ push tag workflow เดียวกันจะตรวจ tag เทียบกับไฟล์เหล่านั้นแล้วสร้าง GitHub Release จากหัวข้อใน changelog และติดป้าย Latest เฉพาะรุ่นที่เลขสูงสุด
+วิธีออกรุ่น: ใน pull request ให้เปลี่ยน `version` ใน `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` และ `package.json` และเปลี่ยนหัวข้อบนสุดของ changelog ทั้งสองภาษาเป็นเวอร์ชันนั้น (มีขั้นตรวจใน `.github/workflows/release.yml` รันบน pull request และบอกว่าอะไรไม่ตรง) พอ merge แล้วให้ push tag workflow เดียวกันจะตรวจ tag เทียบกับไฟล์เหล่านั้นแล้วสร้าง GitHub Release จากหัวข้อใน changelog และติดป้าย Latest เฉพาะรุ่นที่เลขสูงสุด รายละเอียดและวิธีทำย้อนหลังเอง: [docs/th/releasing.md](docs/th/releasing.md)
 
 ```bash
 git tag -a vX.Y.Z -m "Stack Agent X.Y.Z" && git push origin vX.Y.Z

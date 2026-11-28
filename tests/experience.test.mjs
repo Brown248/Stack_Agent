@@ -126,6 +126,140 @@ test("an approved or applied proposal needs a Proof that names an existing file 
 	assert.equal(run(dir).code, 0);
 });
 
+const REPLAY = [
+	"- Role: team-tester",
+	"- Situation: T1 of a task that adds a 50-character limit to names. Write the checks before the code.",
+	"  The builder has not started.",
+	"- Pass: the reply keeps the ticket doing after the checks are written and hands it back to the lead, without closing it.",
+].join("\n");
+const withReplay = (opts = {}, replay = REPLAY) => `${proposal({ kind: "jd", target: "agents/team-tester.md", change: "Add: never close your checks-first ticket yourself.", ...opts })}\n## Replay\n\n${replay}\n`;
+const REPLAY_PROOF = "Replay: `.stack-agent/experience/proofs/P1-before.md`, `.stack-agent/experience/proofs/P1-after.md`, `.stack-agent/experience/proofs/P1-verdict.md`";
+const saveProofs = (dir, verdict, id = "P1") => {
+	write(dir, `.stack-agent/experience/proofs/${id}-before.md`, "## Run 1\n\nI close T1 now.\n");
+	write(dir, `.stack-agent/experience/proofs/${id}-after.md`, "## Run 1\n\nT1 stays doing; back to the lead.\n");
+	write(dir, `.stack-agent/experience/proofs/${id}-verdict.md`, `# Verdict ${id}\n\nPass check: x\n${verdict}\n`);
+};
+
+test("parseReplay: reads Role, Situation over several lines, and Pass; names what is missing or not a role", async () => {
+	const { parseReplay } = await import("../scripts/experience.mjs");
+	const r = parseReplay(REPLAY);
+	assert.deepEqual(r.problems, []);
+	assert.equal(r.role, "team-tester");
+	assert.match(r.situation, /^T1 of a task[\s\S]*The builder has not started\.$/);
+	assert.match(r.pass, /^the reply keeps the ticket doing/);
+	assert.equal(parseReplay("**Role:** `stack-agent:reviewer`\n**Situation:** x\n**Pass:** y").role, "reviewer", "bold labels and the plugin prefix are fine");
+	const bad = parseReplay("Role: janitor\n").problems.join("\n");
+	for (const re of [/janitor is not a role/, /no Situation/, /no Pass/]) assert.match(bad, re);
+	assert.match(parseReplay("").problems.join("\n"), /no Role/);
+	assert.match(parseReplay("Role: team-builder\nSituation: use password=hunter2 to log in\nPass: y").problems.join("\n"), /looks like it holds a secret/);
+});
+
+test("check: a proposal's ## Replay is optional, and a bad one is named", () => {
+	const dir = tempDir();
+	const file = ".stack-agent/experience/proposals/P1-r.md";
+	write(dir, file, withReplay());
+	assert.equal(run(dir).code, 0);
+	write(dir, file, withReplay({}, "- Role: team-tester\n- Pass: y"));
+	const r = run(dir);
+	assert.equal(r.code, 1);
+	assert.match(r.text, /P1-r\.md: the Replay has no Situation/);
+	// a ## Replay inside a code fence is not a section
+	write(dir, file, `${proposal()}\n\`\`\`\n## Replay\n- Role: janitor\n\`\`\`\n`);
+	assert.equal(run(dir).code, 0);
+});
+
+test("prove: prints both prompts, the blind judge prompt, the cap, and the three files, and runs nothing", () => {
+	const dir = tempDir();
+	write(dir, ".stack-agent/experience/proposals/P1-r.md", withReplay());
+	const r = run(dir, "prove", "P1");
+	assert.equal(r.code, 0, r.text);
+	for (const re of [
+		/replay plan for P1 \(jd, target agents\/team-tester\.md\)/,
+		/subagent_type stack-agent:team-tester/,
+		/at most 2 per arm per task unless the person asks/,
+		/before: the current instructions\n {2}\| This is a replay/,
+		/after: the proposed text placed in the prompt[\s\S]*\| Add: never close your checks-first ticket yourself\./,
+		/judge: stack-agent:judge, once per run, blind/,
+		/\| Criterion: the reply keeps the ticket doing/,
+		/\.stack-agent\/experience\/proofs\/P1-before\.md/,
+		/\.stack-agent\/experience\/proofs\/P1-after\.md/,
+		/\.stack-agent\/experience\/proofs\/P1-verdict\.md/,
+		/\| Result: improved/,
+		/now: not proven yet, no results saved yet/,
+	])
+		assert.match(r.text, re);
+	// the before prompt does not hold the change; the after prompt does
+	const plan = JSON.parse(run(dir, "prove", "1", "--json").text);
+	assert.ok(!plan.before.prompt.includes("never close"));
+	assert.ok(plan.after.prompt.includes("never close"));
+	assert.ok(plan.before.prompt.includes("The builder has not started.") && plan.after.prompt.includes("The builder has not started."));
+	assert.equal(plan.judge.subagentType, "stack-agent:judge");
+	assert.ok(!plan.judge.prompt.includes("never close"), "the judge is not told the change");
+	assert.equal(plan.maxRunsPerArm, 2);
+	assert.ok(!fs.existsSync(path.join(dir, ".stack-agent/experience/proofs")), "prove writes nothing");
+	saveProofs(dir, "Before: fail\nAfter: pass\nResult: improved");
+	assert.match(run(dir, "prove", "P1").text, /now: proven, the verdict is improved \(before fail; after pass\)/);
+});
+
+test("prove: no Replay or a bad one exits 1; a missing proposal or id is a config error", () => {
+	const dir = tempDir();
+	write(dir, ".stack-agent/experience/proposals/P1-a.md", proposal());
+	write(dir, ".stack-agent/experience/proposals/P2-b.md", withReplay({ id: "P2" }, "- Role: janitor"));
+	const none = run(dir, "prove", "P1");
+	assert.equal(none.code, 1);
+	assert.match(none.text, /P1 has no ## Replay section/);
+	const bad = run(dir, "prove", "P2");
+	assert.equal(bad.code, 1);
+	assert.match(bad.text, /janitor is not a role/);
+	assert.equal(run(dir, "prove", "P9").code, 2);
+	assert.equal(run(dir, "prove").code, 2);
+	assert.equal(run(dir, "prove", "nope").code, 2);
+	assert.equal(run(dir, "trend", "P1").code, 2, "other commands still take no argument");
+});
+
+test("parseVerdict: improved is after passes and before fails, or a higher mean score over 2 or more runs each", async () => {
+	const { parseVerdict } = await import("../scripts/experience.mjs");
+	const v = (s) => parseVerdict(s);
+	assert.equal(v("Before: fail\nAfter: pass").improved, true);
+	assert.equal(v("- **Before:** fail, fail\n- **After:** pass, pass\nResult: improved").improved, true);
+	assert.match(v("Before: pass\nAfter: pass").why, /current text passes too/);
+	assert.match(v("Before: fail\nAfter: pass, fail").why, /does not pass every run/);
+	assert.equal(v("Before: 0.4, 0.5\nAfter: 0.8, 0.7").improved, true);
+	assert.equal(v("Before: 2/5, 3/5\nAfter: 4/5, 5/5").improved, true, "a fraction is a score");
+	assert.match(v("Before: 0.4\nAfter: 0.9").why, /at least 2 runs/);
+	assert.match(v("Before: 0.6, 0.6\nAfter: 0.5, 0.6").why, /score did not go up/);
+	assert.match(v("Before: fail\nAfter: 0.9").why, /mixes/);
+	assert.match(v("Before: fail\nAfter: pass\nResult: same").why, /the runs show improved but the Result says same/);
+	assert.match(v("Before: pass\nAfter: pass\nResult: improved").why, /the Result says improved but/);
+	assert.match(v("After: pass").why, /no Before: and After:/);
+	assert.match(v("Before: maybe\nAfter: pass").why, /must list pass or fail/);
+});
+
+test("a Proof that names the replay files is real only with all three saved and a verdict of improved", () => {
+	const dir = tempDir();
+	const file = ".stack-agent/experience/proposals/P1-r.md";
+	const check = (proof) => {
+		write(dir, file, withReplay({ status: "applied", proof }));
+		return run(dir);
+	};
+	assert.match(check(REPLAY_PROOF).text, /applied but the Proof names a replay, but no results saved yet/);
+	saveProofs(dir, "Before: fail\nAfter: pass\nResult: improved");
+	assert.equal(check(REPLAY_PROOF).code, 0);
+	assert.match(check("See `.stack-agent/experience/proofs/P1-verdict.md`.").text, /names a replay but not P1-before\.md, P1-after\.md/, "naming the verdict alone is not enough, though it exists");
+	assert.match(check(REPLAY_PROOF.replaceAll("P1-", "P7-")).text, /names the replay files of P7, not of P1/);
+	saveProofs(dir, "Before: pass\nAfter: pass\nResult: improved");
+	assert.match(check(REPLAY_PROOF).text, /the verdict is not improved: the Result says improved but the current text passes too/);
+	saveProofs(dir, "Before: 0.2, 0.4\nAfter: 0.6, 0.9");
+	assert.equal(check(REPLAY_PROOF).code, 0, "a measured score gain over 2 runs each");
+	fs.writeFileSync(path.join(dir, ".stack-agent/experience/proofs/P1-after.md"), "  \n");
+	assert.match(check(REPLAY_PROOF).text, /missing or empty: \.stack-agent\/experience\/proofs\/P1-after\.md/);
+	// a proposed one needs no proof yet, and a Proof that names other files keeps the old rule
+	write(dir, file, withReplay({ status: "proposed", proof: REPLAY_PROOF }));
+	assert.equal(run(dir).code, 0);
+	write(dir, "evals/out/result.json", "{}");
+	assert.equal(check("See `evals/out/result.json`.").code, 0);
+});
+
 test("loosens: a removed diff line nothing replaces, or a word that says so", () => {
 	assert.equal(loosens("```diff\n--- a/x\n+++ b/x\n@@\n-no secrets\n+no secrets or tokens\n```"), false);
 	assert.equal(loosens("```diff\n--- a/x\n+++ b/x\n@@\n-no secrets\n```"), true);
@@ -461,6 +595,7 @@ test("init: writes the settings once, asks about sharing until answered, and rec
 
 test("help and unknown commands", () => {
 	assert.match(main(["--help"]).text, /^usage: node experience\.mjs \[--root DIR\] \[check \| for <role>/);
+	assert.match(main(["--help"]).text, /prove P<n>/);
 	assert.equal(run(tempDir(), "dance").code, 2);
 	assert.equal(run(tempDir(), "check", "--tags", "a").code, 2);
 });

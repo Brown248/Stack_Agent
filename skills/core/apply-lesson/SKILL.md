@@ -24,8 +24,9 @@ Finish when you know the proposal's kind, target, and Change.
 
 ## 2. Check the proof
 
-Read `## Proof`. It must show that the change helps, not say so. A real proof is a result file from a replay of the failed situation with and without the new text, an eval result, or a command you can rerun.
+Read `## Proof`. It must show that the change helps, not say so. A real proof is a replay of the failed situation with and without the new text, an eval result, or a command you can rerun.
 
+- When the proof names a replay (`.stack-agent/experience/proofs/P<n>-before.md`, `-after.md`, and `-verdict.md`), run `node .stack-agent/bin/experience.mjs prove P<n>`. Its last line must say the verdict is improved: the proposed text passed every run and the current text failed every run, or the mean score went up over 2 or more runs of each. Open the before and after files and check that the replies match the grades in the verdict. When the files are missing and the proposal has a `## Replay` section, run the replay as the `office` skill says (section 5) before you go on, or tell the person it is unproven.
 - When the proof names a command, rerun it and compare the output with what the proposal says. In the Stack Agent repo itself that can be `node scripts/micro/run.mjs`.
 - When it names a result file, open the file and read the numbers.
 - When there is no proof, or it is a claim only, do not apply. Tell the person what is missing.
@@ -67,11 +68,11 @@ Fix what they report or say why not. Then set the proposal's `status` to `applie
 ## Done when
 
 - The proposal was `approved`, or the person said to apply it here, or `apply` is `auto-if-proven` and it loosens nothing.
-- Its proof was rerun or read, and it was real.
+- Its proof was rerun or read, and it was real; for a replay, `experience.mjs prove` says the verdict is improved.
 - Nothing was loosened without the person saying so in this conversation.
 - The change is in the target, `verify.mjs` and `experience.mjs check` pass, and the status is `applied`.
 - Nothing was committed or pushed.
 
 ## Report
 
-Say which proposal, what changed in which file, the proof you checked and its result, and the output of verify. For a `plugin` proposal, give the issue link from `share`, or the upstream report when sharing is off. Say whether you applied it on your own (`auto-if-proven`) or after the person's yes. Say what you did not check.
+Say which proposal, what changed in which file, the proof you checked and its result (for a replay, before and after per run), and the output of verify. For a `plugin` proposal, give the issue link from `share`, or the upstream report when sharing is off. Say whether you applied it on your own (`auto-if-proven`) or after the person's yes. Say what you did not check.

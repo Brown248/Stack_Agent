@@ -63,6 +63,7 @@ The Library column says which library folder holds the skill.
 | A new HTTP endpoint (backend-http preset) | `add-endpoint` | core |
 | Any database change | `add-migration` | core |
 | Which file handles an endpoint (API map) | `api-map` | core |
+| You maintain Stack Agent (or a fork) and want to read or act on the lesson issues projects sent back | `lesson-inbox` | core |
 | Where a user-facing feature lives in the code | `feature-map` | core |
 | How a business process runs end to end, or what a large task touches | `business-flow` | core |
 | Hand a large task to the team and get a report back | `office` | core |

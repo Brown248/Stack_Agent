@@ -56,7 +56,7 @@ Rules that keep forks healthy:
 
 ## Where the team's experience lives
 
-The office's coach writes under `.stack-agent/experience/`: `lessons.md` (the lessons roles read), `metrics.jsonl` (one line per finished task), `proposals/P<n>-<slug>.md` (proposed changes, with their proof), and `shared.jsonl` (each lesson sent to the Stack Agent repository, with its exact title and body). They are plain files meant to be committed, so the history is readable in the project. `node .stack-agent/bin/experience.mjs check` validates them, `for <role>` prints the lessons for a role, `trend` compares the measures, `upstream` lists the proposals for Stack Agent itself (and which were sent), and `share [--dry-run]` sends them when the owner agreed.
+The office's coach writes under `.stack-agent/experience/`: `lessons.md` (the lessons roles read), `metrics.jsonl` (one line per finished task), `proposals/P<n>-<slug>.md` (proposed changes, with their proof), `proofs/P<n>-before.md`, `-after.md`, `-verdict.md` (a proposal's replay, saved by the lead: the role's replies with the current and the proposed text, and the judge's grades), and `shared.jsonl` (each lesson sent to the Stack Agent repository, with its exact title and body). They are plain files meant to be committed, so the history is readable in the project. `node .stack-agent/bin/experience.mjs check` validates them, `for <role>` prints the lessons for a role, `trend` compares the measures, `prove P<n>` prints the replay the lead runs for a proposal with a `## Replay` section, `upstream` lists the proposals for Stack Agent itself (and which were sent), and `share [--dry-run]` sends them when the owner agreed.
 
 `.stack-agent/experience.json` sets four things; leave a key out for its default. `init` writes it once:
 
@@ -237,7 +237,7 @@ A strong model (opus) writes rewrites of the wording; a cheap one (haiku) screen
 
 | Option | Meaning |
 | --- | --- |
-| `--case NAME` | Case in `scripts/micro/cases/` with at least two `scenarios`. Required. |
+| `--case NAME` | Case in `scripts/micro/cases/` with at least three `scenarios` (two to learn from, one held back). Required. More in [docs/skill-tuning.md](skill-tuning.md). |
 | `--budget USD` | The most to spend in all. The run stops and says so before a call that could pass it. Required. |
 | `--variant NAME` | The wording to improve. Default `current`. |
 | `--rounds N`, `--candidates N` | Propose-and-screen rounds (default 2) and rewrites asked for in each (default 4). |
@@ -247,9 +247,9 @@ A strong model (opus) writes rewrites of the wording; a cheap one (haiku) screen
 | `--out DIR`, `--json`, `--dry-run` | Where `report.json` and `proposed.txt` go; the report as JSON; print the plan and the most it can cost without calling `claude`. |
 | `--work-dir DIR` | Where the per-call folders go, chosen as for the A/B run. |
 
-**Add the scenarios to a case.** Export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` next to `variants`: the same task in two or more settings. Every scenario but the last is learned from; the last is held back and only looked at in the last stage, so a rewrite that only fits the learning scenarios shows. Export `keep: [...]` as well, the phrases every rewrite must still contain (a file name, a command), and a candidate that drops one is thrown away. `import-request` is the example.
+**Add the scenarios to a case.** Export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` next to `variants`: the same task in three or more settings. Every scenario but the last is learned from; the last is held back and only looked at in the last stage, so a rewrite that only fits the learning scenarios shows. Export `keep: [...]` as well, the phrases every rewrite must still contain (a file name, a command), and a candidate that drops one is thrown away. `import-request` is the example.
 
-**Cost and time.** One real run of `import-request` (20 calls per arm and scenario, 237 calls in all) cost $5.19 and took about 36 minutes. A failing call is tried up to three times and each try counts against the budget. Run `--dry-run` first.
+**Cost and time.** The calibration run of `import-request` on 2026-11-28 (headroom, two screening rounds, and 30 per arm to confirm, 176 calls in all) cost $2.44 under a $3 cap; the first version, run on 2026-10-28, used 237 calls for $5.19. A failing call is tried up to three times and each try counts against the budget. Run `--dry-run` first.
 
 **What it found, and what it did not.** Started from the old wording that got a direct-call check 0 times in 60, it proposed one that got it 42 times in 60, and 17 in 20 on the scenario it had not seen. The wording a person tuned by hand scores about 83% on the first scenario against the tuner's 65%, so the tuner has not beaten careful hand work; use it where you have no good wording yet, and read the reply it scores before trusting it. See the design notes, 2026-10-28.
 

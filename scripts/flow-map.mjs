@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffFeatureMap, parsePlace, splitOutside } from "./feature-map.mjs";
+import { projectLang, say } from "./lib/cli-text.mjs";
 import { ConfigError, parseArgs, readJson } from "./lib/files.mjs";
 
 const USAGE = `usage: node flow-map.mjs [--root DIR] [--map FILE] [--strict] [--json]
@@ -184,15 +185,16 @@ function checksOf(root) {
 	return fs.existsSync(file) ? (readJson(file, "verify config").checks ?? []).filter((c) => typeof c?.name === "string").map((c) => c.name) : [];
 }
 
-export function main(argv) {
+export function main(argv, opts = {}) {
 	const args = parseArgs(argv, { flags: ["json", "strict", "help"], options: ["root", "map"] });
 	if (args.help) return { code: 0, text: USAGE };
 	const root = path.resolve(args.root ?? process.cwd());
 	const mapRel = args.map ?? DEFAULT_MAP;
 	const mapFile = path.resolve(root, mapRel);
+	const lang = opts.lang ?? projectLang(root);
 	if (!fs.existsSync(mapFile)) {
 		if (args.map !== undefined) throw new ConfigError(`flow map not found: ${mapRel}`);
-		const text = `flow-map: no map at ${mapRel}, nothing to check`;
+		const text = say(lang, "flow.none", { map: mapRel });
 		return { code: 0, text: args.json ? JSON.stringify({ ok: true, map: null, flows: [], problems: [], notes: [] }, null, 2) : text };
 	}
 	const flows = parseFlowMap(fs.readFileSync(mapFile, "utf8"));
@@ -203,8 +205,8 @@ export function main(argv) {
 		const shown = flows.map((f) => ({ name: f.name, goal: f.goal, steps: f.steps.map(({ step, where, state, rule, next, checks }) => ({ step, where, state, rule, next, checks })) }));
 		return { code, text: JSON.stringify({ ok: code === 0, flows: shown, problems, notes }, null, 2) };
 	}
-	const out = [...problems.map(line), ...notes.map((n) => `  note: ${line(n)}`)];
-	out.push(problems.length ? `flow-map: DRIFT (${problems.length} problem(s))` : `flow-map: ok (${flows.length} flow(s), ${steps} step(s), ${checked} covered by verify checks)`);
+	const out = [...problems.map(line), ...notes.map((n) => say(lang, "label.note", { text: line(n) }))];
+	out.push(problems.length ? say(lang, "flow.drift", { n: problems.length }) : say(lang, "flow.ok", { flows: flows.length, steps, checked }));
 	return { code, text: out.join("\n") };
 }
 

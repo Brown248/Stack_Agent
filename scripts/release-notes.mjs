@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, parseArgs } from "./lib/files.mjs";
 
 const USAGE = `usage: node scripts/release-notes.mjs [--tag vX.Y.Z] [--root DIR] [--repo OWNER/NAME] [--ref GIT_REF]
-                                       [--out FILE] [--github-output FILE] [--json]
+                                       [--out FILE] [--github-output FILE] [--json] [--check]
   --tag            the release tag (default: v plus the version in plugin.json)
   --root           the project to check (default: this repo)
   --repo           OWNER/NAME for the Thai changelog link (default: $GITHUB_REPOSITORY, else the origin remote)
@@ -21,7 +21,8 @@ const USAGE = `usage: node scripts/release-notes.mjs [--tag vX.Y.Z] [--root DIR]
   --out            write the notes to this file (the summary is printed instead)
   --github-output  append title, version, prerelease, and latest to this file (the workflow's $GITHUB_OUTPUT)
   --json           print title, version, prerelease, latest, and the notes as JSON
-prints the notes when none of --out, --json is given
+  --check          only check: print the one-line summary, write nothing
+prints the notes when none of --out, --json, --check is given
 exit codes: 0 consistent, 1 not ready (every problem is listed), 2 usage error`;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -111,7 +112,7 @@ function knownTags(root) {
 }
 
 export function main(argv, env = process.env) {
-	const args = parseArgs(argv, { flags: ["json", "help"], options: ["tag", "root", "repo", "ref", "out", "github-output"] });
+	const args = parseArgs(argv, { flags: ["json", "help", "check"], options: ["tag", "root", "repo", "ref", "out", "github-output"] });
 	if (args.help) return { code: 0, text: USAGE };
 	const root = path.resolve(args.root ?? path.join(here, ".."));
 	const read = reader(root, args.ref);
@@ -162,6 +163,7 @@ export function main(argv, env = process.env) {
 	const notes = `${body}\n\nภาษาไทย: [CHANGELOG.th.md](https://github.com/${repo}/blob/${tag}/CHANGELOG.th.md)\n`;
 	const result = { tag, version, title: `Stack Agent ${version}`, prerelease, latest, notes };
 
+	if (args.check) return { code: 0, text: `release-notes: ${tag} is consistent (${prerelease ? "pre-release" : "release"}, ${latest ? "the latest" : "not the latest"})` };
 	if (args.out) {
 		fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
 		fs.writeFileSync(args.out, notes);

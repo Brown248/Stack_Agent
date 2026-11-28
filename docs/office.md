@@ -25,7 +25,7 @@ Each project's `.stack-agent/team.md`, written by `init` from the folders the pr
 | [`team-auditor`](../agents/team-auditor.md) | nothing; it reports. | a report or design file |
 | [`team-coach`](../agents/team-coach.md) | `.stack-agent/experience/**`. | a report or a proposal file |
 
-Two orders matter. The tester writes its checks first, so its own full verify run fails as expected: its ticket stays `doing` after the checks are written, with a Messages line that holds the evidence path of the failing run (this shows the new checks are red). When the builder's full run passes, the tester confirms its new checks are in that run and closes its ticket with that passing evidence. The security role has no Agent tool, so it returns candidates marked unverified, and the lead runs the `stack-agent:finding-verifier` agent on them before saving `security-T<id>.md`.
+Two orders matter. The tester writes its checks first, so its own full verify run fails as expected: its ticket stays `doing` after the checks are written, with a Messages line that holds the evidence path of the failing run (this shows the new checks are red). When the builder's full run passes, the tester confirms its new checks are in that run and closes its ticket with that passing evidence. Only a ticket's owner closes it, or an auditor's verdict: the lead writes `done` from what the owner handed back, and when a ticket waits on another one it starts the owner again rather than closing the ticket for it. The security role has no Agent tool, so it returns candidates marked unverified, and the lead runs the `stack-agent:finding-verifier` agent on them before saving `security-T<id>.md`.
 
 Four roles keep the team honest. `team-integrator` checks that the parts of different code roles fit; `team-cartographer` keeps the maps true to the code; `team-rulekeeper` turns findings into rule proposals that the person approves and applies, because guard config and rules are protected; `team-auditor` runs before the coach and re-runs the proof of every done ticket itself, trusting no report. A failed audit sends tickets back to their owners.
 
@@ -35,7 +35,11 @@ Four roles keep the team honest. `team-integrator` checks that the parts of diff
 
 After every task the coach reads the board, the Messages, the saved reports, and the hook refusals, and writes what it learned into `.stack-agent/experience/`: `lessons.md` (one instruction per row, each with its roles, tags, and a source), `metrics.jsonl` (one line per finished task: tickets, reopened, failed audits, refusals, verify runs), and `proposals/` (a proposed change with its reason, the change, the proof, and why it weakens nothing). A lesson that repeats is merged into the existing one and its `Seen` count goes up. At the start of a ticket each role reads the lessons for its role (`node .stack-agent/bin/experience.mjs for <role>`) and follows them, and the lead passes them in the role's prompt. `node .stack-agent/bin/experience.mjs trend` says whether each measure got better, stayed the same, or got worse.
 
-A change to a role's job description, a skill, a guard rule, a verify check, or `rules.md` is never made by the coach. It writes a proposal that shows, with a replay of the failed situation or an eval result, that the change helps. By default (`apply: auto-if-proven`) the lead applies a proposal with real proof itself, with the `apply-lesson` skill, without waiting. A proposal that removes or loosens a rule, a check, or a step always waits for the person's plain yes in the conversation. The final report lists what was applied and what waits.
+A change to a role's job description, a skill, a guard rule, a verify check, or `rules.md` is never made by the coach. It writes a proposal that must show, with a replay of the failed situation or an eval result, that the change helps.
+
+The coach has no Agent tool, so it cannot run a replay; it writes one. A proposal's `## Replay` section names the role, the situation (a short ticket prompt rebuilt from the board, with no secrets), and a yes/no pass check. After the coach, the lead runs `node .stack-agent/bin/experience.mjs prove P<n>`, which prints the two prompts (the current instructions, and the same situation with the proposed text in the prompt), the judge's prompt, and where to save the results; the script itself runs no model. The lead starts the role once per arm with the Agent tool, has `stack-agent:judge` grade each reply blind, and saves `.stack-agent/experience/proofs/P<n>-before.md`, `-after.md`, and `-verdict.md`. The proof counts only when the proposed text passes every run and the current text fails every run, or the mean score goes up over at least 2 runs of each; `experience.mjs check` and `prove` decide that from the verdict file, not from what anyone says about it. The lead replays at most 2 proposals per task with at most 2 runs per arm, unless the person asks, and says the cost (2 to 4 role runs and as many judge runs per proposal) in the report.
+
+By default (`apply: auto-if-proven`) the lead applies a proposal with real proof itself, with the `apply-lesson` skill, without waiting. A proposal that removes or loosens a rule, a check, or a step always waits for the person's plain yes in the conversation. The final report lists what was applied and what waits.
 
 A lesson about Stack Agent itself is written as a proposal of kind `plugin`. It stays in the project unless the project owner agreed to share: `init` asks that once. With a yes, the lead runs `node .stack-agent/bin/experience.mjs share` after the coach, which sends each new plugin proposal as a GitHub issue to the Stack Agent repository. Only the target and the Why and Change leave the project, with code, links, emails, paths, long tokens, the user name, and the project's names taken out; the Proof stays. Each send is logged, with the exact text, in `.stack-agent/experience/shared.jsonl`, and nothing is sent twice. `--dry-run` shows what would go.
 
@@ -71,6 +75,7 @@ The sections below are copied from the `## Job description` of each agent file, 
 
 **Never:**
 - Write product code, tests, or docs.
+- Close a ticket for its owner: a ticket is `done` only from its owner's hand-back or an auditor's verdict.
 - Give a ticket to a role that is off in `team.md`.
 - Commit or push, or change git state.
 - Edit a file outside the `Owns` area, or work around a hook refusal.
@@ -524,15 +529,15 @@ The sections below are copied from the `## Job description` of each agent file, 
 - Write each new lesson as one sentence a role can follow, with its roles, tags, and source. When a lesson repeats, raise `Seen` on the existing one; never add a duplicate.
 - Run `node .stack-agent/bin/experience.mjs record --task "<the task>"` and `node .stack-agent/bin/experience.mjs trend`, and report the trend as better, no change, or worse per measure.
 - When a lesson's `Seen` reaches 2 or more, or a failure would recur without a change, write a proposal `.stack-agent/experience/proposals/P<n>-<slug>.md` with the sections Why, Change, Proof, and Does not weaken.
-- Make the Proof real: replay the failed ticket's situation with and without the new text through a subagent and keep the result file, or name an eval result. In the Stack Agent plugin repo itself a micro-test (`node scripts/micro/run.mjs`) works too.
+- Give each proposal that changes a role's instructions a `## Replay` section the lead can run: `Role:` (the role to replay), `Situation:` (a short ticket prompt rebuilt from the board that stands on its own, with no secret, key, or personal data), and `Pass:` (one yes/no check a judge can apply to the role's reply, which the current text fails and the proposed text passes). In `## Proof`, name the three files the lead will save (`.stack-agent/experience/proofs/P<n>-before.md`, `-after.md`, `-verdict.md`). You have no Agent tool, so the lead runs the replay with `experience.mjs prove`; you never do. Without a Replay, name an eval result, or in the Stack Agent plugin repo itself a micro-test (`node scripts/micro/run.mjs`).
 - Give a proposal for the plugin itself the kind `plugin` and the target `stack-agent:<skill or agent>`, whether sharing is on or off. When it is off, the proposal stays in the project.
-- When the setting `apply` is `auto-if-proven`, say that a proposal is ready to apply, only when its Proof is real and it removes or loosens no rule, check, or step. The lead applies those; you do not.
+- When the setting `apply` is `auto-if-proven`, say that a proposal is ready to apply, once its Replay is written or its Proof is real, only when it removes or loosens no rule, check, or step. The lead proves and applies those; you do not.
 
 **Owns:** `.stack-agent/experience/**` (set in `.stack-agent/team.md`).
 
 **Takes from:** The board and its Messages, the saved review, security, audit, and integration reports, the hook denials that `experience.mjs denials` lists, the lessons file, `.stack-agent/experience.json`, and the metrics of earlier tasks.
 
-**Hands back:** A coach report in the reply: the lessons added or raised (ID, text, source), the trend line from `trend`, and the new proposals, each with its id, kind, target, where its Proof is, and whether it is ready to apply or waits for the person. The lead saves it to `.stack-agent/office/coach-T<id>.md`. The lessons, the metrics line, and the proposal files are already written under `.stack-agent/experience/`.
+**Hands back:** A coach report in the reply: the lessons added or raised (ID, text, source), the trend line from `trend`, and the new proposals, each with its id, kind, target, where its Proof is, its Replay (role and pass check) when it has one, and whether it is ready to apply or waits for the person. The lead saves it to `.stack-agent/office/coach-T<id>.md`. The lessons, the metrics line, and the proposal files are already written under `.stack-agent/experience/`.
 
 **Skills:** `reflect`, `correct` (for the rule format), `session-retro`, `agent-instructions` (how to word a change to a job description or a skill).
 
@@ -540,11 +545,12 @@ The sections below are copied from the `## Job description` of each agent file, 
 - Every lesson has a source that is in the board, a report, or the record.
 - `node .stack-agent/bin/experience.mjs check` reports no problem.
 - The metrics line was recorded and the trend is in the report.
-- Every proposal has the four sections, a real Proof, and a status of `proposed`.
+- Every proposal has the four sections and a status of `proposed`, and either a `## Replay` that `node .stack-agent/bin/experience.mjs prove P<n>` accepts or a real Proof.
 
 **Never:**
 - Invent a lesson without a source.
 - Mark your own proposal approved, or apply it.
+- Run a replay, or write its results under `.stack-agent/experience/proofs/`: the lead does that.
 - Weaken, remove, or loosen a rule, a check, or a step in a proposal, or hide that it does.
 - Put a secret or personal data in a lesson or a proposal.
 - Edit a job description, a skill, a guard rule, `verify.json`, or `rules.md`.

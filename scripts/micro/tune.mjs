@@ -1,43 +1,61 @@
 #!/usr/bin/env node
-// Looks for a better wording of one piece of guidance (a hook message, a skill paragraph), in two stages, and
-// proposes it; it never edits a file. A strong model proposes rewrites. A cheap model tries the current wording and
-// each rewrite on the case's learning scenarios, and a rewrite goes on only if it loses on none of them and wins on
-// one. The best rewrite is then run against the original and against no guidance on the model people use, with many
-// runs, on every scenario including the one held back, and it is proposed only when it is significantly better
-// overall and the held-back scenario shows the win is not tied to the ones it was shaped on. Method after GEPA
-// (reflective prompt evolution from failure text, arXiv 2507.19457) and MIPROv2 (cheap trials, then the top
-// candidate re-scored on the full set); both found that training scores run well above held-out ones, which is why
-// the last stage exists. With small samples a real gain is hard to see (docs/design-notes.md, "Headroom pilot"), so
-// "no better wording found" is the usual honest answer. The scorer is a script the case ships, never a model.
+// Looks for a better wording of one piece of guidance (a hook message, a skill paragraph), and proposes it; it never
+// edits a file. First a headroom check: the current wording on the model people use, and if it already passes about
+// 9 times in 10 there is nothing to gain and the run stops. Then two stages. Screen: a strong model proposes rewrites
+// from the replies that failed, a cheap model tries each on the case's learning scenarios, and the wordings are kept
+// as a Pareto front, so a rewrite cannot win on one scenario by losing another. Confirm: only the top rewrite, many
+// runs per arm against the current wording and no guidance, on the model people use, over every scenario including
+// the one held back, decided by a one-sided Fisher exact test. Method after GEPA (reflective prompt evolution from
+// failure text, Pareto selection, arXiv 2507.19457) and MIPROv2 (cheap trials, then the top candidate re-scored on the
+// full set), with OPRO's idea of a model as the optimizer; both GEPA and MIPROv2 found training scores well above
+// held-out ones, which is why a scenario is held back and never shown to the proposer. The scorer is a script the case
+// ships, never a model. With small samples a real gain is hard to see, so "no better wording found" is the usual
+// honest answer. Every call to claude goes through callClaude(), so a test can put a fake claude in its place.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { claudeEnv, claudeVersion, harnessVersion, resolveClaude, spawnClaude } from "../ab/lib.mjs";
+import { claudeEnv, claudeVersion, harnessVersion, repoRoot, resolveClaude, spawnClaude } from "../ab/lib.mjs";
 import { ConfigError, parseArgs } from "../lib/files.mjs";
+import { dominates, paretoFront, topCandidate } from "./lib/pareto.mjs";
+import { proposedPatch } from "./lib/patch.mjs";
+import { fisherOneSided, mean, pool, rate } from "./lib/stats.mjs";
 import { memoryNote, pickWorkBase } from "./work-dir.mjs";
 import { CASES_DIR, CONTROL, checkCase, microArgs, toScore } from "./run.mjs";
 
+export { fisherOneSided } from "./lib/stats.mjs";
+
 const USAGE = `usage: node scripts/micro/tune.mjs --case NAME --budget USD [options]
-  --case NAME           a case in scripts/micro/cases/ with at least two scenarios (required)
-  --budget USD          the most to spend in all; the run stops and says so when it would pass it (required)
+  --case NAME           a case in scripts/micro/cases/ with at least three scenarios, its own or in
+                        scripts/micro/cases/scenarios/NAME.mjs (required)
+  --budget USD          the most to spend in all; the run stops before a call that could pass it (required)
   --variant NAME        the wording to improve (default: current)
+  --compare NAME        also measure this variant in the last stage (for example the hand-tuned current wording)
   --rounds N            propose-and-screen rounds (default 2)
   --candidates N        rewrites asked for in each round (default 4)
   --screen-runs N       calls per wording and learning scenario in the cheap stage (default 3)
-  --confirm-runs N      calls per arm and scenario in the last stage, 4 to 100 (default 30)
+  --confirm-runs N      calls per arm in the last stage, spread over every scenario, 4 to 300 (default 30)
+  --headroom            run only the headroom check and stop
+  --skip-headroom       do not run the headroom check
+  --headroom-runs N     calls of the current wording in the headroom check, spread over every scenario (default: --confirm-runs)
+  --headroom-at RATE    stop when the current wording passes at least this share in the check (default 0.9)
   --propose-model M     writes the rewrites (default opus)
   --screen-model M      the cheap stage (default haiku)
-  --confirm-model M     the last stage; use the model people run (default sonnet)
+  --confirm-model M     the headroom check and the last stage; use the model people run (default sonnet)
   --call-budget USD     --max-budget-usd for each call (default 0.3)
   --cases-dir DIR       read the case from this folder (default scripts/micro/cases)
   --out DIR             results folder (default: a new folder in the system temp folder)
   --work-dir DIR        where each call's empty folder is made. Default: the first of the system temp folder, C:/Users/Public,
                         C:/ProgramData, /tmp with no CLAUDE.md above it (claude reads those whatever --setting-sources says)
-  --dry-run             print the plan and the most it can cost; never calls claude
+  --dry-run             print the plan and what it can cost; never calls claude
   --json                print the report as JSON
-writes report.json, and proposed.txt when a wording is proposed. Nothing in the repository is changed.
+writes report.json, and proposed.txt and proposed.patch when a wording is proposed, all in --out. Nothing else is written.
 exit codes: 0 finished (whatever the verdict), 1 ran out of budget or a call failed, 2 usage error`;
+
+// What one short call cost when measured (2026-11, claude -p with no tools): haiku and sonnet from the micro runs,
+// opus a guess for the proposer's longer prompt. Used for the estimate printed first; the hard stop uses real costs.
+export const PRICE = { haiku: 0.0007, sonnet: 0.016, opus: 0.05 };
+export const priceOf = (model) => PRICE[Object.keys(PRICE).find((k) => String(model).toLowerCase().includes(k))] ?? null;
 
 const int = (value, name, min, max, fallback) => {
 	if (value === undefined) return fallback;
@@ -48,8 +66,8 @@ const int = (value, name, min, max, fallback) => {
 
 export function parseOptions(argv) {
 	const args = parseArgs(argv, {
-		flags: ["dry-run", "json", "help"],
-		options: ["case", "cases-dir", "variant", "budget", "call-budget", "rounds", "candidates", "screen-runs", "confirm-runs", "propose-model", "screen-model", "confirm-model", "work-dir", "out"],
+		flags: ["dry-run", "json", "help", "headroom", "skip-headroom"],
+		options: ["case", "cases-dir", "variant", "compare", "budget", "call-budget", "rounds", "candidates", "screen-runs", "confirm-runs", "headroom-runs", "headroom-at", "propose-model", "screen-model", "confirm-model", "work-dir", "out"],
 	});
 	if (args.help) return { help: true };
 	if (!args.case) throw new ConfigError("--case is required");
@@ -57,16 +75,24 @@ export function parseOptions(argv) {
 	if (!(budget > 0)) throw new ConfigError("--budget must be a positive number of dollars");
 	const callBudget = args["call-budget"] === undefined ? 0.3 : Number(args["call-budget"]);
 	if (!(callBudget > 0)) throw new ConfigError("--call-budget must be a positive number of dollars");
+	if (args.headroom && args["skip-headroom"]) throw new ConfigError("--headroom and --skip-headroom cannot go together");
+	const confirmRuns = int(args["confirm-runs"], "--confirm-runs", 4, 300, 30);
+	const headroomAt = args["headroom-at"] === undefined ? 0.9 : Number(args["headroom-at"]);
+	if (!(headroomAt > 0 && headroomAt <= 1)) throw new ConfigError("--headroom-at must be a share above 0 and at most 1");
 	return {
 		caseName: args.case,
 		casesDir: path.resolve(args["cases-dir"] ?? CASES_DIR),
 		variant: args.variant ?? "current",
+		compare: args.compare ?? null,
 		budget,
 		callBudget,
 		rounds: int(args.rounds, "--rounds", 1, 10, 2),
 		candidates: int(args.candidates, "--candidates", 2, 10, 4),
 		screenRuns: int(args["screen-runs"], "--screen-runs", 1, 20, 3),
-		confirmRuns: int(args["confirm-runs"], "--confirm-runs", 4, 100, 30),
+		confirmRuns,
+		headroom: args.headroom ? "only" : args["skip-headroom"] ? "skip" : "first",
+		headroomRuns: int(args["headroom-runs"], "--headroom-runs", 1, 300, confirmRuns),
+		headroomAt,
 		proposeModel: args["propose-model"] ?? "opus",
 		screenModel: args["screen-model"] ?? "haiku",
 		confirmModel: args["confirm-model"] ?? "sonnet",
@@ -77,28 +103,15 @@ export function parseOptions(argv) {
 	};
 }
 
-// P(at least `a` of the na runs in arm A pass | the same pass rate in both arms), given a + b passes in all: the
-// one-sided Fisher exact test, as the decision to adopt a wording is only about being better
-export function fisherOneSided(a, na, b, nb) {
-	const K = a + b;
-	const N = na + nb;
-	if (N === 0) return 1;
-	const logFact = [0];
-	for (let i = 1; i <= N; i++) logFact[i] = logFact[i - 1] + Math.log(i);
-	const logC = (n, k) => logFact[n] - logFact[k] - logFact[n - k];
-	let p = 0;
-	for (let x = a; x <= Math.min(na, K); x++) {
-		if (K - x > nb) continue;
-		p += Math.exp(logC(K, x) + logC(N - K, na - x) - logC(N, na));
-	}
-	return Math.min(1, p);
-}
-
-// every scenario but the last is learned from; the last is held back and only looked at in the last stage
-export function checkScenarios(name, mod) {
-	const list = mod?.scenarios;
-	if (!Array.isArray(list) || list.length < 2)
-		throw new ConfigError(`case ${name}: tuning needs at least two scenarios (scenarios: [{ name, prompt(guidance), score(text) }, ...]; the last one is held back), so one scenario cannot decide`);
+// The scenarios: the case's own `scenarios`, or its one prompt and score (named "main") followed by the ones in
+// scenarios/<case>.mjs. Every one but the last is learned from; the last is held back, never shown to the proposer,
+// and looked at only in the last stage. Two to learn from, so one scenario cannot decide the screen.
+export function checkScenarios(name, mod, extra = null) {
+	const list = Array.isArray(mod?.scenarios) ? mod.scenarios : Array.isArray(extra) ? [{ name: "main", prompt: mod.prompt, score: mod.score }, ...extra] : null;
+	if (!list || list.length < 3)
+		throw new ConfigError(
+			`case ${name}: tuning needs at least three scenarios, two to learn from and one held back (scenarios: [{ name, prompt(guidance), score(text) }, ...] in the case, or more in scripts/micro/cases/scenarios/${name}.mjs), so one scenario cannot decide`,
+		);
 	const names = new Set();
 	for (const s of list) {
 		if (typeof s?.name !== "string" || typeof s.prompt !== "function" || typeof s.score !== "function") throw new ConfigError(`case ${name}: every scenario needs a name, prompt(guidance), and score(text)`);
@@ -108,14 +121,11 @@ export function checkScenarios(name, mod) {
 	return { learn: list.slice(0, -1), holdout: list.at(-1) };
 }
 
-// not worse on any learning scenario, and better on at least one
-export function pareto(candidate, current, eps = 1e-9) {
-	const keys = Object.keys(current);
-	return keys.every((k) => (candidate[k] ?? 0) >= current[k] - eps) && keys.some((k) => (candidate[k] ?? 0) > current[k] + eps);
-}
+// not worse on any learning scenario, and better on at least one (kept under its old name)
+export const pareto = (candidate, current, eps) => dominates(candidate, current, eps);
 
 // the proposer's reply: {"candidates": [...]}, bare or in a code fence; only new, non-empty wordings that keep every required phrase
-export function parseCandidates(text, { keep = [], current }) {
+export function parseCandidates(text, { keep = [], current, seen = [] }) {
 	const raw = String(text ?? "");
 	let parsed = null;
 	for (const attempt of [raw.trim(), /```(?:json)?\s*([\s\S]*?)```/.exec(raw)?.[1], /\{[\s\S]*\}/.exec(raw)?.[0]]) {
@@ -130,12 +140,13 @@ export function parseCandidates(text, { keep = [], current }) {
 	for (const item of list) {
 		if (typeof item !== "string") continue;
 		const text = item.trim();
-		if (!text || text === String(current).trim() || out.includes(text) || !keep.every((k) => text.includes(k))) continue;
+		if (!text || text === String(current).trim() || out.includes(text) || seen.includes(text) || !keep.every((k) => text.includes(k))) continue;
 		out.push(text);
 	}
 	return out;
 }
 
+// Only learning-scenario failures ever reach this prompt; the held-back scenario's name and replies do not.
 export function proposerPrompt({ c, current, failures, count, keep }) {
 	return [
 		"[stack-agent tune: propose]",
@@ -157,30 +168,35 @@ class BudgetExceeded extends Error {}
 class CallFailed extends Error {}
 
 export function newLedger(budget, callBudget, base = os.tmpdir()) {
-	const ledger = { budget, callBudget, spent: 0, calls: 0, biggest: 0, base };
-	// before a call: stop if it could take the total past the budget, judging by the most expensive call so far
-	ledger.check = () => {
-		const expected = ledger.biggest || Math.min(callBudget, budget);
+	const ledger = { budget, callBudget, spent: 0, calls: 0, biggest: {}, byModel: {}, base };
+	// Before a call: stop if it could take the total past the budget, judging by the most expensive call to that model so
+	// far, or by the cap of one call when there has been none.
+	ledger.check = (model) => {
+		const expected = ledger.biggest[model] || Math.min(callBudget, budget);
 		if (ledger.spent + expected > budget + 1e-12) throw new BudgetExceeded(`the budget of $${budget} would be passed (spent $${ledger.spent.toFixed(4)} in ${ledger.calls} calls)`);
 	};
-	ledger.add = (cost) => {
+	ledger.add = (model, cost) => {
 		ledger.calls++;
+		const m = (ledger.byModel[model] ??= { calls: 0, spent: 0 });
+		m.calls++;
 		if (typeof cost === "number") {
 			ledger.spent += cost;
-			ledger.biggest = Math.max(ledger.biggest, cost);
+			m.spent += cost;
+			ledger.biggest[model] = Math.max(ledger.biggest[model] ?? 0, cost);
 		}
 	};
 	return ledger;
 }
 
-// One call; a call that fails is tried again up to TRIES times in all (a run of hundreds of calls should not be lost to
-// one that did not answer: the first live run stopped at call 85 of about 240 on "error_max_budget_usd" for a call that
-// normally costs two cents). Every try is paid for and counted, and the last error says what claude reported.
+// The one place claude is called. A call that fails is tried again up to TRIES times in all (a run of hundreds of
+// calls should not be lost to one that did not answer: the first live run stopped at call 85 of about 240 on
+// "error_max_budget_usd" for a call that normally costs two cents). Every try is paid for and counted, and the last
+// error says what claude reported. Each call runs in a new empty folder under the work base, removed after.
 const TRIES = 3;
-function ask({ claude, env, ledger, prompt, model }) {
+export function callClaude({ claude, env, ledger, prompt, model }) {
 	let failure = "";
 	for (let attempt = 1; attempt <= TRIES; attempt++) {
-		ledger.check();
+		ledger.check(model);
 		const cwd = fs.mkdtempSync(path.join(ledger.base, "stack-agent-tune-call-"));
 		try {
 			const cap = Math.min(ledger.callBudget, Math.max(ledger.budget - ledger.spent, 0.001));
@@ -196,7 +212,7 @@ function ask({ claude, env, ledger, prompt, model }) {
 				failure = `claude exited ${r.status} without JSON: ${(r.stderr || r.stdout).trim().slice(0, 300)}`;
 				continue;
 			}
-			ledger.add(typeof out.total_cost_usd === "number" ? out.total_cost_usd : null);
+			ledger.add(model, typeof out.total_cost_usd === "number" ? out.total_cost_usd : null);
 			if (out.is_error || typeof out.result !== "string") {
 				const cost = typeof out.total_cost_usd === "number" ? ` (cost $${out.total_cost_usd}, cap $${cap.toFixed(3)}, ${model})` : "";
 				failure = `claude reported an error: ${String(out.result ?? out.subtype ?? "no result").slice(0, 300)}${out.subtype ? ` [${out.subtype}]` : ""}${cost}`;
@@ -211,88 +227,148 @@ function ask({ claude, env, ledger, prompt, model }) {
 }
 
 const passed = (scenario, text) => toScore(scenario.score(text)) >= 0.5;
-const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const perScenario = (runs, scenarios) => Math.ceil(runs / scenarios);
 
-export function planText(o, c, scenarios) {
-	const learnCalls = (1 + o.candidates * o.rounds) * scenarios.learn.length * o.screenRuns;
-	const proposeCalls = o.rounds;
-	const confirmCalls = 3 * (scenarios.learn.length + 1) * o.confirmRuns;
-	const calls = proposeCalls + learnCalls + confirmCalls;
-	return [
-		`case ${c.name}: tune ${o.variant}. learn on ${scenarios.learn.map((s) => s.name).join(", ")}; hold out ${scenarios.holdout.name}`,
-		`  ${proposeCalls} calls to ${o.proposeModel} to propose, up to ${learnCalls} on ${o.screenModel} to screen, up to ${confirmCalls} on ${o.confirmModel} to confirm (original, best, and no guidance)`,
-		`  ${calls} calls, at most $${(calls * o.callBudget).toFixed(2)} if every one hit its cap of $${o.callBudget}; stops at the budget of $${o.budget}`,
-	].join("\n");
+// the calls each stage can make, at most, and what they are expected to cost at the measured prices
+export function plan(o, scenarios, { hasCompare = false } = {}) {
+	const all = scenarios.learn.length + 1;
+	const headroom = o.headroom === "skip" ? 0 : perScenario(o.headroomRuns, all) * all;
+	const stages = [{ stage: "headroom", model: o.confirmModel, calls: headroom }];
+	if (o.headroom !== "only") {
+		const reuse = o.headroom === "first" && perScenario(o.headroomRuns, all) === perScenario(o.confirmRuns, all);
+		const arms = 2 + (reuse ? 0 : 1) + (hasCompare ? 1 : 0);
+		stages.push(
+			{ stage: "propose", model: o.proposeModel, calls: o.rounds },
+			{ stage: "screen", model: o.screenModel, calls: (1 + o.candidates * o.rounds) * scenarios.learn.length * o.screenRuns },
+			{ stage: "confirm", model: o.confirmModel, calls: arms * perScenario(o.confirmRuns, all) * all },
+		);
+	}
+	for (const s of stages) {
+		s.price = priceOf(s.model);
+		s.expected = s.price === null ? null : s.calls * s.price;
+	}
+	const known = stages.every((s) => s.expected !== null);
+	return { stages, calls: stages.reduce((a, s) => a + s.calls, 0), expected: known ? stages.reduce((a, s) => a + s.expected, 0) : null };
 }
+
+export function planText(o, c, scenarios, p) {
+	const lines = [
+		`budget: $${o.budget} hard cap for the whole run; each call capped at $${o.callBudget}`,
+		`cost per call (measured): ${Object.entries(PRICE)
+			.map(([m, usd]) => `${m} about $${usd}`)
+			.join(", ")} (opus is an estimate)`,
+		`case ${c.name}: tune ${o.variant}. learn on ${scenarios.learn.map((s) => s.name).join(", ")}; hold out ${scenarios.holdout.name} (never shown to the proposer)`,
+	];
+	for (const s of p.stages) if (s.calls) lines.push(`  ${s.stage.padEnd(8)} up to ${String(s.calls).padStart(4)} calls on ${s.model}${s.expected === null ? "" : `, about $${s.expected.toFixed(2)}`}`);
+	lines.push(`  ${p.calls} calls${p.expected === null ? "" : `, about $${p.expected.toFixed(2)} expected`}; stops before a call that could pass $${o.budget}`);
+	if (p.expected !== null && p.expected > o.budget) lines.push(`  NOTE: the expected cost is over the budget, so the run will likely stop unfinished; lower --confirm-runs or --rounds, or raise --budget`);
+	return lines.join("\n");
+}
+
+// runs `text` n times on each scenario and model, counting passes; failures are kept only when asked
+function measure({ ask, scenarios, text, model, n, tally, keepFailures }) {
+	const bad = [];
+	for (let i = 0; i < n; i++)
+		for (const s of scenarios) {
+			const reply = ask({ prompt: s.prompt(text), model });
+			const ok = passed(s, reply);
+			tally[s.name].n++;
+			if (ok) tally[s.name].successes++;
+			else if (keepFailures) bad.push({ scenario: s.name, text: reply });
+		}
+	return bad;
+}
+const emptyTally = (scenarios) => Object.fromEntries(scenarios.map((s) => [s.name, { successes: 0, n: 0 }]));
+const meansOf = (tally) => Object.fromEntries(Object.entries(tally).map(([k, t]) => [k, rate(t)]));
 
 export async function tune(o, c, scenarios, { claude, env, log }) {
 	const ledger = newLedger(o.budget, o.callBudget, o.workBase);
+	const ask = (x) => callClaude({ claude, env, ledger, ...x });
 	const original = String(c.variants[o.variant]).trim();
+	const compare = o.compare ? String(c.variants[o.compare]).trim() : null;
 	const keep = Array.isArray(c.keep) ? c.keep : [];
-	const report = { case: c.name, variant: o.variant, original, best: original, verdict: "unfinished", reason: "", rounds: [], confirm: null, spent: 0, calls: 0 };
-	const finish = (verdict, reason) => Object.assign(report, { verdict, reason, spent: Number(ledger.spent.toFixed(6)), calls: ledger.calls });
+	const all = [...scenarios.learn, scenarios.holdout];
 	const learnNames = scenarios.learn.map((s) => s.name);
+	const report = { case: c.name, variant: o.variant, original, best: original, verdict: "unfinished", reason: "", learn: learnNames, holdout: scenarios.holdout.name, headroom: null, rounds: [], front: [], confirm: null, spent: 0, calls: 0 };
+	const finish = (verdict, reason) =>
+		Object.assign(report, {
+			verdict,
+			reason,
+			spent: Number(ledger.spent.toFixed(6)),
+			calls: ledger.calls,
+			byModel: Object.fromEntries(Object.entries(ledger.byModel).map(([m, v]) => [m, { calls: v.calls, spent: Number(v.spent.toFixed(6)), perCall: v.calls ? Number((v.spent / v.calls).toFixed(6)) : 0 }])),
+		});
 	try {
-		// stage 1: propose, screen
-		let best = original;
-		let bestMeans = null;
-		let failures = [];
-		const tryWording = (text, runs) => {
-			const scores = Object.fromEntries(learnNames.map((n) => [n, []]));
-			const bad = [];
-			for (let n = 0; n < runs; n++)
-				for (const s of scenarios.learn) {
-					const reply = ask({ claude, env, ledger, prompt: s.prompt(text), model: o.screenModel });
-					const ok = passed(s, reply);
-					scores[s.name].push(ok ? 1 : 0);
-					if (!ok) bad.push({ scenario: s.name, text: reply });
-				}
-			return { means: Object.fromEntries(learnNames.map((n) => [n, mean(scores[n])])), failures: bad };
+		// headroom: the current wording on the model people use; nothing to gain when it already passes
+		let headroomTally = null;
+		if (o.headroom !== "skip") {
+			headroomTally = emptyTally(all);
+			report.headroom = { model: o.confirmModel, tally: headroomTally };
+			measure({ ask, scenarios: all, text: original, model: o.confirmModel, n: perScenario(o.headroomRuns, all.length), tally: headroomTally, keepFailures: false });
+			const pooled = pool(Object.values(headroomTally));
+			Object.assign(report.headroom, { pooled, rate: rate(pooled), at: o.headroomAt });
+			log(`headroom: ${o.variant} passes ${pooled.successes}/${pooled.n} on ${o.confirmModel}`);
+			if (rate(pooled) >= o.headroomAt) return finish("no headroom", `the current wording already passes ${pooled.successes}/${pooled.n} on ${o.confirmModel} (at least ${o.headroomAt}), so there is little to gain; nothing more was run`);
+			if (o.headroom === "only") return finish("headroom", `the current wording passes ${pooled.successes}/${pooled.n} on ${o.confirmModel}, under ${o.headroomAt}; a tuning run has room to find a better one`);
+		}
+
+		// screen: propose from learning failures, try on the cheap model, keep the Pareto front
+		const pooledItems = [];
+		const screen = (text) => {
+			const tally = emptyTally(scenarios.learn);
+			const bad = measure({ ask, scenarios: scenarios.learn, text, model: o.screenModel, n: o.screenRuns, tally, keepFailures: true });
+			return { text, means: meansOf(tally), failures: bad };
 		};
-		({ means: bestMeans, failures } = tryWording(best, o.screenRuns));
+		const start = screen(original);
+		pooledItems.push(start);
+		let top = start;
 		for (let round = 1; round <= o.rounds; round++) {
-			const proposed = ask({ claude, env, ledger, prompt: proposerPrompt({ c, current: best, failures: failures.slice(0, 3), count: o.candidates, keep }), model: o.proposeModel });
-			const candidates = parseCandidates(proposed, { keep, current: best }).slice(0, o.candidates);
-			const row = { round, current: best, currentMeans: bestMeans, candidates: [] };
+			const prompt = proposerPrompt({ c, current: top.text, failures: top.failures.slice(0, 3), count: o.candidates, keep });
+			const proposed = ask({ prompt, model: o.proposeModel });
+			const candidates = parseCandidates(proposed, { keep, current: top.text, seen: pooledItems.map((x) => x.text) }).slice(0, o.candidates);
+			const row = { round, parent: top.text, parentMeans: top.means, candidates: [] };
 			report.rounds.push(row);
 			log(`round ${round}: ${candidates.length} candidates`);
-			let winner = null;
 			for (const text of candidates) {
-				const { means, failures: bad } = tryWording(text, o.screenRuns);
-				const wins = pareto(means, bestMeans);
-				row.candidates.push({ text, means, pareto: wins });
-				log(`  ${wins ? "+" : "-"} ${learnNames.map((n) => `${n} ${means[n].toFixed(2)}`).join(" ")}  ${text.slice(0, 70).replace(/\s+/g, " ")}`);
-				if (wins && (!winner || mean(Object.values(means)) > mean(Object.values(winner.means)))) winner = { text, means, bad };
+				const item = screen(text);
+				pooledItems.push(item);
+				const wins = dominates(item.means, start.means);
+				row.candidates.push({ text, means: item.means, beatsOriginal: wins });
+				log(`  ${wins ? "+" : "-"} ${learnNames.map((n) => `${n} ${item.means[n].toFixed(2)}`).join(" ")}  ${text.slice(0, 70).replace(/\s+/g, " ")}`);
 			}
-			if (!winner) break;
-			best = winner.text;
-			bestMeans = winner.means;
-			failures = winner.bad;
+			const next = topCandidate(pooledItems, start);
+			report.front = paretoFront(pooledItems).map((x) => ({ text: x.text, means: x.means, original: x === start }));
+			if (!next || next === top) break;
+			top = next;
 		}
-		report.best = best;
-		if (best === original) return finish("no better wording found", `no rewrite lost on none of ${learnNames.join(", ")} and won on one, so nothing was run on ${o.confirmModel}`);
+		report.best = top.text;
+		if (top === start) return finish("no better wording found", `no rewrite was on the Pareto front and better than the original on ${learnNames.join(", ")}, so nothing was run on ${o.confirmModel}`);
 
-		// stage 2: the full set on the model people use
-		const all = [...scenarios.learn, scenarios.holdout];
-		const arms = { original, best, control: null };
-		const tally = Object.fromEntries(all.map((s) => [s.name, Object.fromEntries(Object.keys(arms).map((a) => [a, { successes: 0, n: 0 }]))]));
-		// kept in the report as it fills, so a run that stops partway still shows what it had counted
+		// confirm: the top rewrite, the original, and no guidance (and --compare) on every scenario, on the model people use
+		const n = perScenario(o.confirmRuns, all.length);
+		const arms = { best: top.text, control: null, ...(compare !== null ? { compare } : {}) };
+		const reuse = headroomTally && Object.values(headroomTally).every((t) => t.n === n);
+		const tally = Object.fromEntries(all.map((s) => [s.name, Object.fromEntries(["original", ...Object.keys(arms)].map((a) => [a, reuse ? { ...(a === "original" ? headroomTally[s.name] : { successes: 0, n: 0 }) } : { successes: 0, n: 0 }]))]));
+		if (!reuse) arms.original = original;
 		report.confirm = tally;
-		for (let n = 0; n < o.confirmRuns; n++)
+		report.confirmReusedHeadroom = Boolean(reuse);
+		for (let i = 0; i < n; i++)
 			for (const s of all)
 				for (const [arm, text] of Object.entries(arms)) {
-					const ok = passed(s, ask({ claude, env, ledger, prompt: s.prompt(text), model: o.confirmModel }));
+					const ok = passed(s, ask({ prompt: s.prompt(text), model: o.confirmModel }));
 					tally[s.name][arm].n++;
 					if (ok) tally[s.name][arm].successes++;
 				}
 		for (const s of all) tally[s.name].p = fisherOneSided(tally[s.name].best.successes, tally[s.name].best.n, tally[s.name].original.successes, tally[s.name].original.n);
-		report.confirm = tally;
-		const pool = (arm) => all.reduce((acc, s) => ({ successes: acc.successes + tally[s.name][arm].successes, n: acc.n + tally[s.name][arm].n }), { successes: 0, n: 0 });
-		const b = pool("best");
-		const orig = pool("original");
-		report.pooled = { best: b, original: orig, p: fisherOneSided(b.successes, b.n, orig.successes, orig.n) };
+		const b = pool(all.map((s) => tally[s.name].best));
+		const orig = pool(all.map((s) => tally[s.name].original));
+		report.pooled = { best: b, original: orig, control: pool(all.map((s) => tally[s.name].control)), p: fisherOneSided(b.successes, b.n, orig.successes, orig.n) };
+		if (compare !== null) {
+			const cmp = pool(all.map((s) => tally[s.name].compare));
+			// is the compared wording better than the rewrite? a high p means no sign that it is
+			report.pooled.compare = { name: o.compare, ...cmp, pCompareBetter: fisherOneSided(cmp.successes, cmp.n, b.successes, b.n) };
+		}
 		const h = tally[scenarios.holdout.name];
-		const rate = (x) => x.successes / x.n;
 		const carried = rate(h.best) >= rate(h.original) && (h.best.successes > h.original.successes || rate(h.original) >= 0.9);
 		if (report.pooled.p >= 0.05) return finish("not adopted", `the best rewrite is not significantly better than the original over all scenarios (${b.successes}/${b.n} against ${orig.successes}/${orig.n}, one-sided p ${report.pooled.p.toFixed(3)})`);
 		if (!carried) return finish("not adopted", `the best rewrite wins on the learning scenarios but not on the held-back one (${scenarios.holdout.name}: ${h.best.successes}/${h.best.n} against ${h.original.successes}/${h.original.n}), so the win may be tied to the scenarios it was shaped on`);
@@ -306,12 +382,29 @@ export async function tune(o, c, scenarios, { claude, env, log }) {
 
 export function summary(report, o) {
 	const lines = [`${report.case}: ${report.verdict}. ${report.reason}`, `spent $${report.spent.toFixed(4)} in ${report.calls} calls`];
+	for (const [m, v] of Object.entries(report.byModel ?? {})) lines.push(`  ${m}: ${v.calls} calls, $${v.spent.toFixed(4)}, $${v.perCall.toFixed(4)} per call`);
 	if (report.confirm) {
-		lines.push(`confirm on ${o.confirmModel}, ${o.confirmRuns} runs per arm (passes: original / best / no guidance)`);
-		for (const [name, t] of Object.entries(report.confirm)) lines.push(`  ${name.padEnd(14)} ${t.original.successes}/${t.original.n}  ${t.best.successes}/${t.best.n}  ${t.control.successes}/${t.control.n}   p ${t.p.toFixed(3)}`);
+		const cmp = report.pooled?.compare;
+		lines.push(`confirm on ${o.confirmModel} (passes: original / best / no guidance${cmp ? ` / ${cmp.name}` : ""})${report.confirmReusedHeadroom ? "; the original's counts are the headroom check's" : ""}`);
+		for (const s of [...report.learn, report.holdout]) {
+			const t = report.confirm[s];
+			if (!t) continue;
+			const cell = (x) => (x ? `${x.successes}/${x.n}` : "-");
+			lines.push(`  ${(s === report.holdout ? `${s} (held back)` : s).padEnd(24)} ${cell(t.original)}  ${cell(t.best)}  ${cell(t.control)}${t.compare ? `  ${cell(t.compare)}` : ""}${typeof t.p === "number" ? `   p ${t.p.toFixed(3)}` : ""}`);
+		}
+		if (cmp) lines.push(`  ${cmp.name}: ${cmp.successes}/${cmp.n} against the rewrite's ${report.pooled.best.successes}/${report.pooled.best.n}; one-sided p that ${cmp.name} is better: ${cmp.pCompareBetter.toFixed(3)}`);
 	}
-	if (report.verdict === "improved") lines.push("", "proposed wording (also in proposed.txt; copy it into the source by hand):", report.best);
+	if (report.verdict === "improved") lines.push("", "proposed wording (also in proposed.txt and proposed.patch; copy it into the source by hand):", report.best);
 	return lines.join("\n");
+}
+
+// the extra scenarios for a case with one prompt of its own, from scenarios/<case>.mjs beside the cases
+export async function loadExtraScenarios(casesDir, name) {
+	const file = path.join(casesDir, "scenarios", `${name}.mjs`);
+	if (!fs.existsSync(file)) return null;
+	const list = (await import(pathToFileURL(file).href)).default;
+	if (!Array.isArray(list)) throw new ConfigError(`${file}: export default must be an array of scenarios`);
+	return list;
 }
 
 export async function main(argv) {
@@ -320,15 +413,20 @@ export async function main(argv) {
 		console.log(USAGE);
 		return 0;
 	}
-	const file = path.join(o.casesDir, `${o.caseName}.mjs`);
 	if (!/^[\w-]+$/.test(o.caseName)) throw new ConfigError(`--case: ${o.caseName} is not a case name`);
+	const file = path.join(o.casesDir, `${o.caseName}.mjs`);
 	if (!fs.existsSync(file)) throw new ConfigError(`--case: no ${file}`);
 	const c = checkCase(o.caseName, (await import(pathToFileURL(file).href)).default);
 	if (c.better !== "higher") throw new ConfigError(`case ${c.name}: tuning is written for scores where higher is better`);
-	if (typeof c.variants[o.variant] !== "string" || o.variant === CONTROL) throw new ConfigError(`--variant: ${o.variant} not in case ${c.name} (${Object.keys(c.variants).join(", ")})`);
-	const scenarios = checkScenarios(c.name, c);
+	for (const [flag, v] of [
+		["--variant", o.variant],
+		["--compare", o.compare],
+	])
+		if (v !== null && (typeof c.variants[v] !== "string" || v === CONTROL)) throw new ConfigError(`${flag}: ${v} not in case ${c.name} (${Object.keys(c.variants).join(", ")})`);
+	const scenarios = checkScenarios(c.name, c, await loadExtraScenarios(o.casesDir, c.name));
 	const log = o.json ? (s) => process.stderr.write(s + "\n") : (s) => console.log(s);
-	log(planText(o, c, scenarios));
+	// the budget and the cost per call come first, before anything else is done
+	log(planText(o, c, scenarios, plan(o, scenarios, { hasCompare: o.compare !== null })));
 	if (o.dryRun) return 0;
 	const claude = resolveClaude();
 	const { env } = claudeEnv(true);
@@ -345,7 +443,18 @@ export async function main(argv) {
 	const report = await tune(o, c, scenarios, { claude, env, log });
 	report.meta = { harnessVersion: harnessVersion(), claudeVersion: claudeVersion(claude), options: { ...o, out: undefined, casesDir: undefined }, workDir: work.base, memoryFilesRead: work.memory };
 	fs.writeFileSync(path.join(o.out, "report.json"), JSON.stringify(report, null, 2));
-	if (report.verdict === "improved") fs.writeFileSync(path.join(o.out, "proposed.txt"), report.best + "\n");
+	if (report.verdict === "improved") {
+		fs.writeFileSync(path.join(o.out, "proposed.txt"), report.best + "\n");
+		let source = null;
+		if (typeof c.source === "string") {
+			const abs = path.resolve(repoRoot, c.source);
+			if (fs.existsSync(abs)) source = { file: path.relative(repoRoot, abs), text: fs.readFileSync(abs, "utf8") };
+		}
+		const { patch, against } = proposedPatch({ caseName: c.name, variant: o.variant, original: report.original, best: report.best, source });
+		fs.writeFileSync(path.join(o.out, "proposed.patch"), patch);
+		report.patchAgainst = against;
+		fs.writeFileSync(path.join(o.out, "report.json"), JSON.stringify(report, null, 2));
+	}
 	if (o.json) console.log(JSON.stringify(report, null, 2));
 	else log("\n" + summary(report, o));
 	return report.verdict === "unfinished" ? 1 : 0;

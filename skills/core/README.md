@@ -11,6 +11,7 @@ Any agent can start any of these from a plain request, or you can type `/stack-a
 - **[business-flow](./business-flow/SKILL.md)**: Map how a business process runs end to end, and check the map against the code and the verify checks.
 - **[correct](./correct/SKILL.md)**: Turn a mistake that keeps coming back into a guard rule or a test.
 - **[feature-map](./feature-map/SKILL.md)**: Find where something a user does lives in the code.
+- **[lesson-inbox](./lesson-inbox/SKILL.md)**: For the maintainer of Stack Agent or a fork: read the lessons projects sent back as GitHub issues, and turn the top ones into small, proven changes.
 - **[mine-corrections](./mine-corrections/SKILL.md)**: Find the corrections people keep giving agents in past sessions.
 - **[office](./office/SKILL.md)**: Hand a large task to the team; it works through a board and reports back with evidence.
 - **[reflect](./reflect/SKILL.md)**: Write the lesson of a session that went wrong into the repo's skills or rules.

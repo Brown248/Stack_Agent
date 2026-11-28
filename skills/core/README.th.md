@@ -11,6 +11,7 @@ agent ทุกตัวเรียก skill พวกนี้เองได�
 - **[business-flow](./business-flow/SKILL.md)**: ทำแผนที่ขั้นตอนธุรกิจตั้งแต่ต้นจนจบ และตรวจแผนที่เทียบกับโค้ดและ verify check
 - **[correct](./correct/SKILL.md)**: เปลี่ยนความผิดพลาดที่เกิดซ้ำให้เป็นกฎ guard หรือเทส
 - **[feature-map](./feature-map/SKILL.md)**: หาว่าสิ่งที่ผู้ใช้ทำอยู่ตรงไหนในโค้ด
+- **[lesson-inbox](./lesson-inbox/SKILL.md)**: สำหรับคนดูแล Stack Agent หรือ fork: อ่านบทเรียนที่โปรเจคส่งกลับมาเป็น GitHub issue แล้วเปลี่ยนเรื่องที่เจอบ่อยสุดเป็นการแก้เล็กๆ ที่พิสูจน์แล้ว
 - **[mine-corrections](./mine-corrections/SKILL.md)**: ขุดหาคำแก้ที่คนต้องบอก agent ซ้ำๆ ในแชตเก่า
 - **[office](./office/SKILL.md)**: ส่งงานใหญ่ให้ทีมทำ ทีมทำงานผ่านกระดานแล้วรายงานกลับพร้อมหลักฐาน
 - **[reflect](./reflect/SKILL.md)**: สรุปบทเรียนจาก session ที่พลาด ลงใน skill หรือกฎของ repo
