@@ -75,9 +75,9 @@ A ticket is a child of the map whose body asks exactly one question:
 
 Some tickets need a person in the conversation (**HITL**, human in the loop); others the agent can finish alone (**AFK**). An HITL ticket is resolved only by a real exchange with that person. Never answer on their behalf: an agent that asks questions and then answers them itself has not resolved anything.
 
-- **`source-research`** (AFK). A fact the decision depends on lives outside the repo: vendor docs, an API's behavior, a knowledge base. A subagent resolves it by calling the Skill tool with `name: source-research`.
-- **`try-idea`** (HITL). The question is how something should look or behave, and a rough thing to react to would settle it faster than talk: an outline, a stub, a screen, a few functions. Build it by calling the Skill tool with `name: try-idea`, and link the result from the ticket.
-- **`challenge-plan`** (HITL). A focused conversation, and the default kind. Call the Skill tool with `name: challenge-plan`, and with `name: glossary` when terms are being settled.
+- **`source-research`** (AFK). A fact the decision depends on lives outside the repo: vendor docs, an API's behavior, a knowledge base. A subagent resolves it by calling the Skill tool with `skill: source-research`.
+- **`try-idea`** (HITL). The question is how something should look or behave, and a rough thing to react to would settle it faster than talk: an outline, a stub, a screen, a few functions. Build it by calling the Skill tool with `skill: try-idea`, and link the result from the ticket.
+- **`challenge-plan`** (HITL). A focused conversation, and the default kind. Call the Skill tool with `skill: challenge-plan`, and with `skill: glossary` when terms are being settled.
 - **`task`** (AFK or HITL). Hands-on work with nothing to decide, done only because a decision cannot be made without it: opening a trial account to judge a service, getting access to a system, exporting data so its shape can be seen. It never delivers the destination itself. Do it yourself when you can; otherwise give the person an exact checklist. It is resolved when the work is done, and its answer lists what was done and what later tickets need to know (where a credential is stored, a new URL, how many rows moved).
 
 ## 7. Not yet specified
@@ -103,11 +103,11 @@ Moving something out of scope narrows the effort; it is not progress along it. I
 
 Use this when the user brings a loose idea.
 
-1. **Fix the destination.** Call the Skill tool with `name: challenge-plan`, and with `name: glossary` if terms need settling, until the spec, decision, or change at the end is agreed. Everything else depends on it.
+1. **Fix the destination.** Call the Skill tool with `skill: challenge-plan`, and with `skill: glossary` if terms need settling, until the spec, decision, or change at the end is agreed. Everything else depends on it.
 2. **Survey the open questions.** Question the user again, covering the whole area before going deep on any part, to find the decisions still open and the work that can start now. If nothing is uncertain and the effort fits in one session, there is no need for a map; say so and ask the user how they want to proceed.
 3. **Create the map** with Destination and Notes written, Decisions so far empty, and the uncertain areas sketched under Not yet specified.
 4. **Create a ticket for each question you can already state**, as a child of the map. Add the blocker links in a second pass, once every ticket has a real identifier; a made-up placeholder such as `#<n>` links to some unrelated issue. Leave what you cannot yet state under Not yet specified.
-5. **Start the research.** For each `source-research` ticket, call the `Agent` tool once. A subagent sees nothing of this conversation, so its prompt carries the ticket's title, its question, where to find it, and the instruction to call the Skill tool with `name: source-research`. The findings go in a file on a local throwaway branch `research/<name>` (never the default branch), with a pointer to it on the ticket. Do not push that branch or open a pull request unless the user asks.
+5. **Start the research.** For each `source-research` ticket, call the `Agent` tool once. A subagent sees nothing of this conversation, so its prompt carries the ticket's title, its question, where to find it, and the instruction to call the Skill tool with `skill: source-research`. The findings go in a file on a local throwaway branch `research/<name>` (never the default branch), with a pointer to it on the ticket. Do not push that branch or open a pull request unless the user asks.
 6. **Stop.** Charting is a session's whole job; do not resolve tickets by hand in the same session.
 
 ## 10. Resolving tickets on an existing map

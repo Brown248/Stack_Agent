@@ -46,7 +46,7 @@ When the question is answered, record two things: the answer (the verdict, and t
 
 - **The answer** goes where the team keeps decisions: the implementation issue (the tracker is described in `.stack-agent/workflow/tracker.md` when `setup-workflow` has been run), a commit message the user asked for, or a `docs/adr/` record if the decision is hard to reverse. Write to an issue only if the user asked; otherwise put the text in the report for them to paste.
 - **The prototype** stays on its throwaway branch as a reference, with the branch name in the report. The default branch keeps only the validated decision. A prototype or a switcher left on the default branch rots fast and confuses the next reader.
-- **Promoting** the idea into the real code means rewriting it test-first with the `test-first` skill (call the Skill tool with `name: "test-first"`). The prototype is the reference for the rewrite. Never merge or copy prototype code into production as it is: it was written without tests and without error handling.
+- **Promoting** the idea into the real code means rewriting it test-first with the `test-first` skill (call the Skill tool with `skill: "test-first"`). The prototype is the reference for the rewrite. Never merge or copy prototype code into production as it is: it was written without tests and without error handling.
 
 ## Done when
 

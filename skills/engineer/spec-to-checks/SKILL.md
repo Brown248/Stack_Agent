@@ -1,6 +1,6 @@
 ---
 name: spec-to-checks
-description: Use when a spec, ticket, or clear request is about to be built and the checks that will prove it do not exist yet. Turns it into named checks in .stack-agent/verify.json (and tests, when the project has a suite) before any code is written, and shows each one failing for the right reason. Also for "write the checks first", "set up the checks for this", "turn this spec into tests", "เขียน check ก่อน", "แปลง spec เป็นเทส", "เขียนเทสก่อนเขียนโค้ด".
+description: Use when a spec, ticket, or clear request is about to be built and the checks that will prove it do not exist yet. Turns it into named checks in .stack-agent/verify.json (and tests, when the project has a suite) before any code is written, and shows each one failing for the right reason. Also for "write the checks first", "set up the checks for this", "turn this spec into tests", "แปลง spec เป็น check", "เขียน check ก่อนลงมือ".
 ---
 
 # Spec to checks, before the code

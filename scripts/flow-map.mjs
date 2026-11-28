@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { diffFeatureMap, parsePlace } from "./feature-map.mjs";
+import { diffFeatureMap, parsePlace, splitOutside } from "./feature-map.mjs";
 import { ConfigError, parseArgs, readJson } from "./lib/files.mjs";
 
 const USAGE = `usage: node flow-map.mjs [--root DIR] [--map FILE] [--strict] [--json]
@@ -38,23 +38,31 @@ function cells(line) {
 	return out.map(unquote);
 }
 
-const list = (cell) => cell.split(",").map(unquote).filter((s) => s && s !== "-");
+const list = (cell) => splitOutside(cell).map(unquote).filter((s) => s && s !== "-");
 
-// Next: names separated by commas; a comma inside the parentheses of a condition does not split. The condition is dropped.
-function nextNames(cell) {
-	const parts = [];
+// Next: names separated by commas; a comma inside parentheses does not split. A name is matched to a step name as
+// written first (a step may be called `Refund (partial)`); otherwise one trailing balanced (...) group, the condition,
+// is dropped. `names` are the step names of the flow; without them every entry loses its condition.
+function dropCondition(entry) {
+	const e = entry.trim();
+	if (!e.endsWith(")")) return e;
 	let depth = 0;
-	let cur = "";
-	for (const ch of cell) {
-		if (ch === "(") depth++;
-		else if (ch === ")") depth = Math.max(0, depth - 1);
-		if (ch === "," && depth === 0) {
-			parts.push(cur);
-			cur = "";
-		} else cur += ch;
+	for (let i = e.length - 1; i >= 0; i--) {
+		if (e[i] === ")") depth++;
+		else if (e[i] === "(" && --depth === 0) return e.slice(0, i).trim();
 	}
-	parts.push(cur);
-	return parts.map((p) => unquote(p.replace(/\([^)]*\)?/g, "")).replace(/\s+/g, " ").trim()).filter(Boolean);
+	return e;
+}
+
+function nextNames(cell, names = []) {
+	const parts = splitOutside(cell);
+	const known = new Set(names.map((n) => n.replace(/\s+/g, " ").trim()));
+	return parts
+		.map((p) => {
+			const whole = unquote(p).replace(/\s+/g, " ").trim();
+			return known.has(whole) ? whole : unquote(dropCondition(unquote(p))).replace(/\s+/g, " ").trim();
+		})
+		.filter(Boolean);
 }
 
 // The flows of a map text: each `## ` heading, its optional Goal: line, and the first table under it. Lines inside a
@@ -103,6 +111,11 @@ export function parseFlowMap(text) {
 			continue;
 		}
 		flow.steps.push({ step: c[0], where: list(c[1]), state: c[2], rule: c[3], next: nextNames(c[4]), nextRaw: c[4], checks: list(c[5]) });
+	}
+	// a Next entry is matched to a step name as written before its condition is dropped, so the names must be known
+	for (const f of flows) {
+		const names = f.steps.map((x) => x.step);
+		for (const x of f.steps) x.next = nextNames(x.nextRaw, names);
 	}
 	return flows;
 }

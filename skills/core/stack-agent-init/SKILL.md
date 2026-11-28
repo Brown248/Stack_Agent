@@ -33,6 +33,17 @@ It copies `guard.mjs`, `verify.mjs`, `api-map.mjs`, `feature-map.mjs`, and their
 
 Fill in the files it wrote with the Edit or Write tool, not a shell command. `guard.config.json` and the workflow are protected: while they still have `EDIT ME` and are not committed, Edit and Write on them go through, but a shell write to them asks a human.
 
+It also writes `.stack-agent/experience.json` once, the settings of the office's learning loop: `apply` (`auto-if-proven`), `store` (`project`), and `repo` (the Stack Agent repository, from the plugin's own `plugin.json`). The file is protected, so leave it to `init` and the person.
+
+When the output has a line starting `sharing lessons: not asked yet`, ask the person once, in plain words: may the office send what it learns about Stack Agent itself to the Stack Agent repository as GitHub issues, with the project's names, paths, links, and code taken out? Do not answer for them. Then rerun with their answer:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/init.mjs" . --share-lessons yes
+node "${CLAUDE_PLUGIN_ROOT}/scripts/init.mjs" . --share-lessons no
+```
+
+Run only the one they chose. Until they answer yes, nothing is sent.
+
 ## 3. Verification first (`.stack-agent/verify.json`)
 
 Find the repo's real test command, and how a user actually runs it, from `package.json`, `pyproject.toml`, `Makefile`, `go.mod`, `Cargo.toml`, the README, or CI config. Replace every `EDIT ME`. Use HTTP checks for things served over HTTP and command checks for everything else. Then run:

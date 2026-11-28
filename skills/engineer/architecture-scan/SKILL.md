@@ -1,6 +1,6 @@
 ---
 name: architecture-scan
-description: Use when the user wants the codebase scanned for modules worth deepening, or asks where the architecture hurts, shown as an HTML report. Use for "improve the architecture", "find refactoring opportunities", "ปรับโครงสร้างโค้ด".
+description: Use when the user wants the codebase scanned for modules worth deepening, or asks where the architecture hurts, shown as an HTML report. Use for "where is the architecture hurting", "scan for shallow modules", "หาจุดที่ควรปรับโครงสร้าง". Doing a refactor belongs to safe-refactor.
 argument-hint: [area or pain point, optional]
 ---
 

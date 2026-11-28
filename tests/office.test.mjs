@@ -4,7 +4,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { main, parseBoard } from "../scripts/office.mjs";
 import { ROLES, draftTeam } from "../scripts/lib/team.mjs";
-import { copySample, repoRoot, runNode, tempDir, write } from "./helpers.mjs";
+import { codeFingerprint } from "../scripts/lib/fingerprint.mjs";
+import { copySample, git, repoRoot, runNode, tempDir, write } from "./helpers.mjs";
 
 const officeScript = path.join(repoRoot, "scripts", "office.mjs");
 const initScript = path.join(repoRoot, "scripts", "init.mjs");
@@ -178,7 +179,7 @@ test("--json prints team, tickets, problems, and notes", () => {
 test("--summary lists each ticket, the open questions, and says ready to report only when all is done", () => {
 	const ready = run(project(GOOD), "--summary");
 	assert.equal(ready.code, 0, ready.text);
-	assert.equal(ready.text.split("\n").at(-1), "ready to report");
+	assert.deepEqual(ready.text.split("\n").slice(-2), ["ready to report", 'then record the task for the coach: node .stack-agent/bin/experience.mjs record --task "add the 50-character limit"']);
 	assert.match(ready.text, /T2 Enforce the limit {2}team-builder {2}done {2}evidence: \.stack-agent\/evidence\/verify-pass\.json/);
 
 	const messages = "- T2 team-builder -> team-tester: the 51-character check expects 400 but the spec says 422; which is right?\n- T2 team-tester -> team-builder: fixed it.\n";
@@ -199,7 +200,7 @@ test("init writes team.md adapted to the project's folders, never overwrites it,
 	assert.equal(first.code, 0, first.stderr);
 	const team = fs.readFileSync(path.join(dir, ".stack-agent/team.md"), "utf8");
 	assert.equal(team, draftTeam(dir));
-	assert.match(team, /\| team-builder \| src\/\*\*(, [a-z]+\/\*\*)* \| yes \|/);
+	assert.match(team, /\| team-builder \| src\/\*\*(, [^|,]+)* \| yes \|/);
 	assert.match(team, /\| team-tester \| test\/\*\*, \.stack-agent\/verify\.json \| yes \|/);
 	assert.match(first.stdout, /created {2}\.stack-agent\/team\.md/);
 	assert.match(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), /^\.stack-agent\/evidence\/\r?\n\.stack-agent\/office\/\r?\n$/m);
@@ -236,4 +237,52 @@ test("init vendors office.mjs and lib/team.mjs, and the vendored copy runs", () 
 	assert.match(r.stdout, /no board yet/);
 	// the CI workflow does not run it: boards are not committed
 	assert.doesNotMatch(fs.readFileSync(path.join(dir, ".github/workflows/stack-agent.yml"), "utf8"), /office/);
+});
+
+test("a done ticket needs a verify run that matches the code now; latest.json counts when it is a verify record", () => {
+	const dir = project(null);
+	git(dir, "init", "-q");
+	git(dir, "add", "-A");
+	git(dir, "commit", "-q", "-m", "x");
+	const rec = (fingerprint) => JSON.stringify({ at: "2026-11-27T10:15:00.000Z", ok: true, full: true, flags: [], git: null, fingerprint, steps: [{ step: "check", ok: true }] }) + "\n";
+	const fp = codeFingerprint(dir, {});
+	write(dir, ".stack-agent/evidence/verify-old.json", rec("0".repeat(40)));
+	write(dir, ".stack-agent/evidence/verify-now.json", rec(fp.value));
+	write(dir, ".stack-agent/evidence/latest.json", rec(fp.value));
+	const board = (e) => write(dir, ".stack-agent/office/board.md", `# Office board\n\nTask: x\nFlows: -\n\n${HEAD}| T1 Do it | team-builder | done | - | ${e} |\n\n## Messages\n\n`);
+	board(".stack-agent/evidence/verify-old.json");
+	const stale = run(dir);
+	assert.equal(stale.code, 1, stale.text);
+	assert.match(stale.text, /verify-old\.json was run on older code; run verify again/);
+	board(".stack-agent/evidence/verify-old.json, .stack-agent/evidence/verify-now.json");
+	assert.equal(run(dir).code, 0, run(dir).text);
+	board(".stack-agent/evidence/latest.json");
+	assert.equal(run(dir).code, 0, run(dir).text);
+	write(dir, "src/new-file.js", "export const x = 1;\n");
+	assert.match(run(dir).text, /latest\.json was run on older code/);
+	write(dir, ".stack-agent/evidence/latest.json", '{"ok": true}\n');
+	assert.match(run(dir).text, /no verify evidence/, "a latest.json that is not a verify record is not one");
+});
+
+test("person is an end of a message; its questions come first under open questions", () => {
+	const dir = project(GOOD, { messages: "- T1 team-builder -> reviewer: is this ok?\n- T2 team-lead -> person: which limit do you want?\n- T2 person -> team-lead: 50\n" });
+	const r = run(dir, "--summary");
+	assert.doesNotMatch(r.text, /malformed/);
+	assert.equal(run(dir).code, 0);
+	assert.doesNotMatch(run(dir).text, /malformed/);
+	const qs = r.text.split("open questions:")[1];
+	assert.match(qs, /which limit do you want\?[\s\S]*is this ok\?/);
+});
+
+test("init --check names the office roles an older team.md has no row for, with rows to add, and never rewrites it", () => {
+	const dir = copySample();
+	assert.equal(runNode(path.join(repoRoot, "scripts/init.mjs"), [dir, "--preset", "backend-http"]).code, 0);
+	const old = ["| Role | Owns | On |", "| --- | --- | --- |", "| team-lead | .stack-agent/office/** | yes |", "| team-builder | src/** | yes |", "| team-tester | test/** | yes |", "| reviewer | - | yes |"].join("\n") + "\n";
+	write(dir, ".stack-agent/team.md", old);
+	const r = runNode(path.join(repoRoot, "scripts/init.mjs"), [dir, "--check"]);
+	assert.match(r.stdout, /has no row for .*team-auditor/);
+	assert.match(r.stdout, /\| team-cartographer \| \.stack-agent\/api-map\.\*/);
+	assert.equal(fs.readFileSync(path.join(dir, ".stack-agent/team.md"), "utf8"), old, "the file is left as it was");
+	write(dir, ".stack-agent/team.md", draftTeam(dir));
+	assert.doesNotMatch(runNode(path.join(repoRoot, "scripts/init.mjs"), [dir, "--check"]).stdout, /has no row for/);
 });

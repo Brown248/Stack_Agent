@@ -10,6 +10,10 @@ Work done without a target gets built wrong, work done without proof gets claime
 
 For a spec with several tickets, use `build-spec` instead: call the Skill tool with `build-spec`.
 
+## Inside the office
+
+When an office role runs this skill (the ticket comes from `.stack-agent/office/board.md`), skip the branch, the commit, and the tracker parts: the office forbids commits and has no tracker. Build test-first and prove it as below, and put the evidence on the board.
+
 ## 1. Find the work
 
 The argument is a ticket reference, a path to a spec, or a plain description. If none was typed, ask for one.
@@ -41,7 +45,7 @@ If the working tree has uncommitted changes you did not make, stop and ask befor
 
 ## 3. Build it test-first
 
-Call the Skill tool with `name` set to `test-first` and build the work one slice at a time. Agree the seams (the places where behavior can be changed without editing the code under test) before the first test, as `test-first` describes.
+Call the Skill tool with `skill` set to `test-first` and build the work one slice at a time. Agree the seams (the places where behavior can be changed without editing the code under test) before the first test, as `test-first` describes.
 
 Use the project's own commands. Read the scripts in `package.json`, or the project's `Makefile`, `pyproject.toml`, `Cargo.toml`, `go.mod`, or `README.md`, to find them. Do not assume the project uses TypeScript, npm, or any particular test runner. While you work:
 
@@ -71,7 +75,7 @@ If a check cannot run here (a missing API key, a service that is down), say whic
 
 Commit the work on the feature branch in step 2, in small commits with plain messages that say what changed and why. Do not push. Do not merge. Do not open a pull request unless the user asked.
 
-Then call the Skill tool with `name` set to `stack-agent:review-change`, with the commit from step 2 as the fixed point (and the spec path, if there is one). Use the full name: a bare `review-change` can start Claude Code's own review command, which takes an effort level and reviews the working tree, not a fixed point. Read the findings. Fix each real one with `test-first`, run step 4 again, and commit the fix. If you disagree with a finding, say so in the report with your reason.
+Then call the Skill tool with `skill` set to `stack-agent:review-change`, with the commit from step 2 as the fixed point (and the spec path, if there is one). Use the full name: a bare `review-change` can start Claude Code's own review command, which takes an effort level and reviews the working tree, not a fixed point. Read the findings. Fix each real one with `test-first`, run step 4 again, and commit the fix. If you disagree with a finding, say so in the report with your reason.
 
 Then mark the ticket done the way `.stack-agent/workflow/tracker.md` describes closing one. In the local tracker that is `Status: done` plus a comment with the branch and the commit; in a tracker that closes work only when a pull request merges, leave the ticket open and say so in the report. Skip this when the work did not come from a ticket.
 

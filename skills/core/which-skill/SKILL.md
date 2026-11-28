@@ -66,6 +66,7 @@ The Library column says which library folder holds the skill.
 | Where a user-facing feature lives in the code | `feature-map` | core |
 | How a business process runs end to end, or what a large task touches | `business-flow` | core |
 | Hand a large task to the team and get a report back | `office` | core |
+| The person approved a proposal from the office coach, or asks to apply a lesson, or the office lead applies a proven proposal | `apply-lesson` | core |
 
 ### Finishing and reviewing a change
 

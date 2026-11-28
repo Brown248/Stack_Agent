@@ -4,7 +4,7 @@
   "rules": [],
   "fingerprints": [
     {
-      "hash": "sha256:72a532b76a78dba4e5294913e71e05a9c22b95bc9577248fea3df3dbc2855900",
+      "hash": "sha256:411a2440aacf9ea341971e02f166652fa8b9389f0b88ec4d51bc489680e5c2de",
       "rule_id": "TM1",
       "file": "SKILL.md",
       "reason": "false positive (2026-11-27): the match is `--skip-checks` in the command that reruns the test suite after each small move; the skill requires a full verify run before the first edit and after the last one and compares them"

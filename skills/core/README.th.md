@@ -7,6 +7,7 @@ agent ทุกตัวเรียก skill พวกนี้เองได�
 - **[add-endpoint](./add-endpoint/SKILL.md)**: เพิ่ม HTTP endpoint พร้อม contract เทส และแถวใน API map
 - **[add-migration](./add-migration/SKILL.md)**: แก้ schema ฐานข้อมูลด้วย migration ที่รันได้จริง
 - **[api-map](./api-map/SKILL.md)**: หาว่า endpoint ไหนอยู่ไฟล์ไหน และเรียกอะไรต่อ
+- **[apply-lesson](./apply-lesson/SKILL.md)**: ใช้ข้อเสนอของ coach ในออฟฟิศ โดยตรวจหลักฐานก่อน ถ้ามีหลักฐานจริงและไม่ผ่อนอะไร lead ใช้ได้เอง (ค่าเริ่มต้น) ไม่งั้นรอคนอนุมัติ
 - **[business-flow](./business-flow/SKILL.md)**: ทำแผนที่ขั้นตอนธุรกิจตั้งแต่ต้นจนจบ และตรวจแผนที่เทียบกับโค้ดและ verify check
 - **[correct](./correct/SKILL.md)**: เปลี่ยนความผิดพลาดที่เกิดซ้ำให้เป็นกฎ guard หรือเทส
 - **[feature-map](./feature-map/SKILL.md)**: หาว่าสิ่งที่ผู้ใช้ทำอยู่ตรงไหนในโค้ด

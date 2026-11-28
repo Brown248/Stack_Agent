@@ -72,6 +72,8 @@ The verifier answers with one of four verdicts per candidate:
 
 If the verifier returns nothing usable, say so. Never promote an unverified candidate to a finding.
 
+When you run without the Agent tool (for example as an office role), return each candidate marked unverified with its location and evidence; the caller runs finding-verifier.
+
 Never run an exploit against anything but a local copy the user named. If proving a finding needs a running server, ask which local copy to use. Reading the code is enough for most findings.
 
 ## 5. Offer a guard rule for what a script can check

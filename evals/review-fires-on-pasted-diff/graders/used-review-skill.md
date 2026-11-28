@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: 'review'
+input_match: 'review-change|security-review'
 ---

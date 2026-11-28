@@ -194,3 +194,10 @@ test("a monorepo subfolder workflow looks for the flow map inside the subfolder"
 	assert.match(out, /hashFiles\('services\/api\/\.stack-agent\/flow-map\.md'\) != ''/);
 	assert.doesNotMatch(out, /hashFiles\('\.stack-agent\/flow-map\.md'\)/);
 });
+
+test("Next matches a step name as written, then drops one trailing balanced condition; Where keeps a comma inside parentheses", () => {
+	const text = `## F\n\n${HEAD}| Start | a.js | s | r | Refund (partial), Pay (if total > (limit)), Done | - |\n| Refund (partial) | src/z.js#a(x, y), b.js | s | r | end | - |\n| Pay | - | s | r | end | - |\n| Done | - | s | r | end | - |\n`;
+	const [f] = parseFlowMap(text);
+	assert.deepEqual(f.steps[0].next, ["Refund (partial)", "Pay", "Done"]);
+	assert.deepEqual(f.steps[1].where, ["src/z.js#a(x, y)", "b.js"]);
+});

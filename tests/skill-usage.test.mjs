@@ -222,3 +222,11 @@ test("skills a subagent loaded are counted in its session, once, and a session w
 	assert.equal(by.debug.loads, 1);
 	assert.deepEqual(subagentFiles(path.join(transcripts, "nothing.jsonl")), []);
 });
+
+test("a library folder is skipped only in the plugin's own skills folder, not under .claude/skills", () => {
+	const name = (p) => skillEventsIn(read(p)).map((e) => e.name);
+	assert.deepEqual(name("D:\\proj\\.claude\\skills\\core\\references\\a.md"), ["core"]);
+	assert.deepEqual(name("/p/.claude/skills/misc/scripts/run.sh"), ["misc"]);
+	assert.deepEqual(name("/p/skills/core/verify/references/x.md"), ["verify"]);
+	assert.deepEqual(name("C:\\x\\skills\\engineer\\test-first\\SKILL.md"), ["test-first"]);
+});

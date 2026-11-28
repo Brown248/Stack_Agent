@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./guard.mjs";
 import { projectLang, say } from "./lib/cli-text.mjs";
 import { ConfigError, parseArgs, realPath, toPosix } from "./lib/files.mjs";
-import { TEAM_FILE, draftTeam } from "./lib/team.mjs";
+import { LESSONS_FILE, METRICS_FILE, SETTINGS_FILE, readSettings } from "./experience.mjs";
+import { EXPERIENCE_DIR, ROLES, TEAM_FILE, draftTeam, parseTeam } from "./lib/team.mjs";
 
-const USAGE = `usage: node init.mjs [TARGET_DIR] [--preset NAME] [--shared-rules FILE] [--check] [--list-presets]
+const USAGE = `usage: node init.mjs [TARGET_DIR] [--preset NAME] [--shared-rules FILE] [--share-lessons yes|no] [--check] [--list-presets]
   copies the Stack Agent tools into TARGET_DIR/.stack-agent/bin (refreshed on every run),
   adds config templates for the chosen preset and a CI workflow only where none exist,
   writes .stack-agent/team.md (the office roles and the files each may edit) where none exists,
@@ -20,13 +21,16 @@ const USAGE = `usage: node init.mjs [TARGET_DIR] [--preset NAME] [--shared-rules
   --shared-rules FILE  copy a team's guard rules file (a JSON file with a rules array) to
                   .stack-agent/shared-rules.json and remember where it came from; every later init refreshes the
                   copy, and --check reports one that differs from its source
+  --share-lessons yes|no  the project owner's answer, asked once: may the office send what it learns about
+                  Stack Agent itself (project names, paths, links, and code taken out) to the Stack Agent repository
+                  as GitHub issues, without asking each time? Saved as "upstream" in .stack-agent/experience.json
   --list-presets  print the available presets
 exit codes: 0 done (with --check: setup complete), 1 --check found unfinished setup, 2 usage error.
   Without --check, init exits 0 after writing the files even while setup is unfinished; it lists what is left.`;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(here, "..");
-const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "flow-map.mjs", "office.mjs", "lib/files.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs", "lib/team.mjs"];
+const TOOLS = ["guard.mjs", "verify.mjs", "api-map.mjs", "feature-map.mjs", "flow-map.mjs", "office.mjs", "experience.mjs", "lib/files.mjs", "lib/denials.mjs", "lib/fingerprint.mjs", "lib/messages.mjs", "lib/cli-text.mjs", "lib/team.mjs"];
 const PRESETS_DIR = path.join(pluginRoot, "templates", "presets");
 const COMMON = [
 	["templates/common/rules.md", ".stack-agent/rules.md"],
@@ -40,9 +44,36 @@ const ALWAYS_REQUIRED = [".stack-agent/guard.config.json", ".stack-agent/verify.
 const GITIGNORE_LINE = ".stack-agent/evidence/";
 // boards point at evidence files that are not committed, so they stay local too
 const OFFICE_GITIGNORE_LINE = ".stack-agent/office/";
+// what the team learned is committed, unless the settings say it stays on this machine
+const EXPERIENCE_GITIGNORE_LINE = `${EXPERIENCE_DIR}/`;
+const LESSONS_TEMPLATE = "# Lessons\n\nWhat the team learned, one row per lesson. The coach (team-coach) keeps it; each role reads the rows for it at the start of a ticket (`node .stack-agent/bin/experience.mjs for <role>`).\n\n| ID | Roles | Tags | Lesson | Seen | Source |\n| --- | --- | --- | --- | --- | --- |\n";
 const PRESET_FILES = ["guard.config.json", "verify.json", "api-map.json"];
 const PRESET_MARKER = ".stack-agent/preset";
 const BIN = ".stack-agent/bin";
+
+// owner/name of the plugin's own repository, where shared lessons go (a fork sends them to itself)
+export function pluginRepo() {
+	const url = JSON.parse(fs.readFileSync(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8")).repository;
+	const m = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(typeof url === "string" ? url : (url?.url ?? ""));
+	return m ? m[1] : "";
+}
+
+// write .stack-agent/experience.json where none exists, and record the owner's answer about sharing when given
+export function writeExperienceSettings(target, share) {
+	const file = path.join(target, SETTINGS_FILE);
+	const exists = fs.existsSync(file);
+	const { settings, problem } = readSettings(target);
+	if (problem) return `kept     ${SETTINGS_FILE} (${problem})`;
+	const raw = exists ? JSON.parse(fs.readFileSync(file, "utf8")) : { apply: settings.apply, store: settings.store };
+	if (!raw.repo && pluginRepo()) raw.repo = pluginRepo();
+	if (share !== undefined) raw.upstream = share;
+	const text = JSON.stringify(raw, null, 2) + "\n";
+	if (exists && fs.readFileSync(file, "utf8") === text) return `kept     ${SETTINGS_FILE}`;
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, text);
+	const said = share === undefined ? "" : share ? ", lessons for Stack Agent are shared" : ", lessons stay in the project";
+	return `${exists ? "updated " : "created "} ${SETTINGS_FILE} (how the team learns${said})`;
+}
 
 export function pluginVersion() {
 	return JSON.parse(fs.readFileSync(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8")).version;
@@ -333,6 +364,7 @@ export function subfolderWorkflow(text, sub, file) {
 		["hashFiles('.stack-agent/api-map.json')", `hashFiles('${sub}/.stack-agent/api-map.json')`],
 		["hashFiles('.stack-agent/feature-map.md')", `hashFiles('${sub}/.stack-agent/feature-map.md')`],
 		["hashFiles('.stack-agent/flow-map.md')", `hashFiles('${sub}/.stack-agent/flow-map.md')`],
+		["hashFiles('.stack-agent/experience/lessons.md')", `hashFiles('${sub}/.stack-agent/experience/lessons.md')`],
 		["path: .stack-agent/evidence/", `path: ${sub}/.stack-agent/evidence/`],
 	];
 	for (const [from, to] of edits) {
@@ -498,8 +530,9 @@ export function init(target, preset = "generic") {
 	const gitignore = path.join(target, ".gitignore");
 	const current = fs.existsSync(gitignore) ? fs.readFileSync(gitignore, "utf8") : "";
 	const ignored = (dir) => current.split(/\r?\n/).some((l) => [`/.stack-agent/${dir}`, `.stack-agent/${dir}`, `.stack-agent/${dir}/**`].includes(l.trim().replace(/\/$/, "")));
-	const missingLines = [ignored("evidence") ? null : GITIGNORE_LINE, ignored("office") ? null : OFFICE_GITIGNORE_LINE].filter(Boolean);
-	if (!missingLines.length) report.push("kept     .gitignore (evidence and office dirs already ignored)");
+	const keepLocal = readSettings(target).settings.store === "local";
+	const missingLines = [ignored("evidence") ? null : GITIGNORE_LINE, ignored("office") ? null : OFFICE_GITIGNORE_LINE, keepLocal && !ignored("experience") ? EXPERIENCE_GITIGNORE_LINE : null].filter(Boolean);
+	if (!missingLines.length) report.push("kept     .gitignore (the dirs to ignore are already ignored)");
 	else {
 		fs.writeFileSync(gitignore, current + (current && !current.endsWith("\n") ? "\n" : "") + missingLines.join("\n") + "\n");
 		report.push(`updated  .gitignore (+ ${missingLines.join(", + ")})`);
@@ -511,6 +544,15 @@ export function init(target, preset = "generic") {
 		fs.writeFileSync(teamFile, draftTeam(target));
 		report.push(`created  ${TEAM_FILE} (which files each office role may edit; adjust it to your folders)`);
 	}
+	for (const [rel, text] of [[LESSONS_FILE, LESSONS_TEMPLATE], [METRICS_FILE, ""]]) {
+		const abs = path.join(target, rel);
+		if (fs.existsSync(abs)) report.push(`kept     ${rel} (already exists, not overwritten)`);
+		else {
+			fs.mkdirSync(path.dirname(abs), { recursive: true });
+			fs.writeFileSync(abs, text);
+			report.push(`created  ${rel}${rel === LESSONS_FILE ? " (what the team learns goes here)" : ""}`);
+		}
+	}
 	report.push(...ignoreInFormatters(target));
 	const attributes = path.join(target, STACK_AGENT_ATTRIBUTES);
 	if (!fs.existsSync(attributes)) {
@@ -521,7 +563,10 @@ export function init(target, preset = "generic") {
 }
 
 export function main(argv, opts = {}) {
-	const args = parseArgs(argv, { flags: ["check", "help", "list-presets"], options: ["preset", "shared-rules"] });
+	const args = parseArgs(argv, { flags: ["check", "help", "list-presets"], options: ["preset", "shared-rules", "share-lessons"] });
+	const shareArg = args["share-lessons"];
+	if (shareArg !== undefined && !["yes", "no"].includes(shareArg)) throw new ConfigError("--share-lessons takes yes or no");
+	if (shareArg !== undefined && args.check) throw new ConfigError("--share-lessons does not go with --check");
 	if (args.help) return { code: 0, text: USAGE };
 	if (args["list-presets"]) return { code: 0, text: listPresets().join("\n") };
 	if (args._.length > 1) throw new ConfigError("give at most one target directory");
@@ -539,6 +584,7 @@ export function main(argv, opts = {}) {
 	// the shared rules are refreshed like the tools: from --shared-rules, or from the source recorded last time
 	const sharedFrom = args["shared-rules"] ?? (!args.check && sharedRulesSource(target) && fs.existsSync(sharedRulesSource(target)) ? sharedRulesSource(target) : null);
 	if (sharedFrom && !args.check) lines.push(vendorSharedRules(target, sharedFrom));
+	if (!args.check) lines.push(writeExperienceSettings(target, shareArg === undefined ? undefined : shareArg === "yes"));
 	const shared = sharedRulesStatus(target);
 	const pending = [...pendingSetup(target), ...shared.pending];
 	lines.push(pending.length ? say(lang, "init.unfinished", { target: toPosix(target), list: pending.map((p) => "  - " + p).join("\n") }) : say(lang, "init.complete", { target: toPosix(target) }));
@@ -552,6 +598,20 @@ ${proof}`);
 		notes.push(...missing.map((id) => `  - guard rule ${id} is in every preset but not in .stack-agent/guard.config.json; copy the rule from ${from} into it, or add "${id}" to "declinedRules" in your .stack-agent/guard.config.json to leave it out on purpose`));
 	}
 	if (!fs.existsSync(path.join(target, TEAM_FILE))) notes.push(`  - ${TEAM_FILE} is missing; rerun init to write the office team file (which files each role may edit)`);
+	else {
+		// a team file from an older plugin lacks the roles added since; init never overwrites it, so say which rows to add
+		const team = parseTeam(fs.readFileSync(path.join(target, TEAM_FILE), "utf8"));
+		const absent = ROLES.filter((r) => !team.roles.has(r));
+		if (absent.length) {
+			const draft = parseTeam(draftTeam(target));
+			const rows = absent.map((r) => `| ${r} | ${draft.roles.get(r)?.owns.join(", ") || "-"} | ${draft.roles.get(r)?.on ? "yes" : "no"} |`);
+			notes.push(`  - ${TEAM_FILE} has no row for ${absent.join(", ")} (roles added to the office since it was written), so those roles edit nothing here; add the rows you want:\n${rows.map((r) => `      ${r}`).join("\n")}`);
+		}
+	}
+	const experience = readSettings(target);
+	if (experience.problem) notes.push(`  - ${experience.problem}; fix it or delete the file (the defaults then apply)`);
+	else if (!experience.asked && !args.check)
+		lines.push(`\nsharing lessons: not asked yet. Ask the project owner once: may the office send what it learns about Stack Agent itself to the Stack Agent repository as GitHub issues, with the project's names, paths, links, and code taken out? Then rerun init with --share-lessons yes or --share-lessons no. Until then nothing is sent`);
 	for (const note of [branchNote(target), nodeNote(target), lintNote(target)]) if (note) notes.push(`  - ${note}`);
 	if (notes.length) lines.push(say(lang, "init.notes"), ...notes);
 	return { code: args.check && pending.length ? 1 : 0, text: lines.join("\n") };

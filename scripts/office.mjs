@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, parseArgs, toPosix } from "./lib/files.mjs";
-import { BOARD_FILE, CODE_ROLES, REPORT_ROLES, ROLES, TEAM_FILE, readTeam, roleOf } from "./lib/team.mjs";
+import { VERIFY_CONFIG, codeFingerprint, ignoreList } from "./lib/fingerprint.mjs";
+import { BOARD_FILE, CODE_ROLES, REPORT_ROLES, ROLES, TEAM_FILE, readTeam, roleNamed } from "./lib/team.mjs";
 
 const USAGE = `usage: node office.mjs [--root DIR] [--board FILE] [--json] [--summary]
   default    check the office board against the team file and the evidence it points at
@@ -78,8 +79,8 @@ export function parseBoard(text) {
 	return board;
 }
 
-// what a verify evidence file says: { kind: "pass" | "partial" | "failed" | "unreadable" }
-function verifyKind(abs) {
+// what a verify evidence file says: "pass" | "partial" | "failed" | "stale" (a full pass for older code) | "unreadable"
+function verifyKind(abs, current) {
 	let rec;
 	try {
 		rec = JSON.parse(fs.readFileSync(abs, "utf8"));
@@ -87,10 +88,35 @@ function verifyKind(abs) {
 		return "unreadable";
 	}
 	if (rec?.ok !== true) return "failed";
-	return rec.full === true ? "pass" : "partial";
+	if (rec.full !== true) return "partial";
+	// without a git repo there is no fingerprint to compare, so a full pass stands
+	if (current && rec.fingerprint !== current.value) return "stale";
+	return "pass";
+}
+
+// the fingerprint of the code as it is now, made the way verify.mjs makes it (null: not a git repo)
+function currentFingerprint(root) {
+	let config = {};
+	try {
+		config = JSON.parse(fs.readFileSync(path.join(root, VERIFY_CONFIG), "utf8")) ?? {};
+	} catch {}
+	return codeFingerprint(root, { ignore: ignoreList(config.stopHookIgnore), evidenceDir: config.evidenceDir ?? ".stack-agent/evidence" });
+}
+
+const VERIFY_RUN = /^verify-.*[.]json$/;
+// latest.json counts only when it is a verify record
+function isVerifyRecord(abs) {
+	try {
+		const rec = JSON.parse(fs.readFileSync(abs, "utf8"));
+		return typeof rec?.ok === "boolean" && Array.isArray(rec.steps);
+	} catch {
+		return false;
+	}
 }
 
 const MESSAGE = /^-\s+T(\d+)\s+(\S+)\s*->\s*(\S+?):\s*(.*)$/;
+// the person who made the request is an end of a message too
+const isEnd = (name) => roleNamed(name) || name.toLowerCase() === "person";
 
 export function checkOffice({ root, team, board }) {
 	const problems = [];
@@ -120,7 +146,7 @@ export function checkOffice({ root, team, board }) {
 	}
 	for (const t of board.rows) {
 		if (!t.id || byId.get(t.id) !== t) continue;
-		const owner = roleOf(t.owner);
+		const owner = roleNamed(t.owner);
 		if (!owner || owner !== t.owner.toLowerCase()) add(t.id, `owner ${t.owner || "(none)"} is not a role (the roles are ${ROLES.join(", ")})`);
 		else if (!team.roles.get(owner)?.on) add(t.id, `owner ${owner} is not on in ${TEAM_FILE}`);
 		if (!STATUSES.includes(t.status)) add(t.id, `status ${t.status || "(none)"} is not one of ${STATUSES.join(", ")}`);
@@ -151,8 +177,9 @@ export function checkOffice({ root, team, board }) {
 	};
 	for (const id of byId.keys()) visit(id, []);
 	// a ticket nothing needs is normal (the last review, the docs), so it is not noted
+	let current; // the code's fingerprint, worked out once and only when a done ticket needs it
 	for (const t of byId.values()) {
-		const owner = roleOf(t.owner);
+		const owner = roleNamed(t.owner);
 		if (t.status === "blocked") note(t.id, "blocked");
 		if (t.status !== "done") continue;
 		if (!t.evidence.length) {
@@ -169,11 +196,11 @@ export function checkOffice({ root, team, board }) {
 		}
 		if (!files.length) continue;
 		if (CODE_ROLES.includes(owner)) {
-			const runs = files.filter((f) => /^verify-.*\.json$/.test(path.basename(f.e)));
-			const kinds = runs.map((f) => [f.e, verifyKind(f.abs)]);
+			const runs = files.filter((f) => VERIFY_RUN.test(path.basename(f.e)) || (path.basename(f.e) === "latest.json" && isVerifyRecord(f.abs)));
+			const kinds = runs.map((f) => [f.e, verifyKind(f.abs, (current ??= currentFingerprint(root)))]);
 			if (!kinds.some(([, k]) => k === "pass")) {
 				if (!kinds.length) add(t.id, `${owner} is done but has no verify evidence (a .stack-agent/evidence/verify-*.json from a full passing run)`);
-				else for (const [e, k] of kinds) add(t.id, k === "partial" ? `${e} is a partial run; run verify with no flags` : k === "failed" ? `${e} is a failed run` : `${e} cannot be read as verify evidence`);
+				else for (const [e, k] of kinds) add(t.id, k === "partial" ? `${e} is a partial run; run verify with no flags` : k === "stale" ? `${e} was run on older code; run verify again` : k === "failed" ? `${e} is a failed run` : `${e} cannot be read as verify evidence`);
 			}
 		} else if (REPORT_ROLES.includes(owner)) {
 			if (!files.some((f) => fs.statSync(f.abs).isFile())) add(t.id, `${owner} is done but has no findings report (a file) in its evidence`);
@@ -182,8 +209,8 @@ export function checkOffice({ root, team, board }) {
 	const questions = [];
 	for (const m of board.messages) {
 		const x = MESSAGE.exec(m);
-		if (!x || !roleOf(x[2]) || !roleOf(x[3])) {
-			note(null, `malformed message (write "- T<id> <role> -> <role>: text"): ${m}`);
+		if (!x || !isEnd(x[2]) || !isEnd(x[3])) {
+			note(null, `malformed message (write "- T<id> <role or person> -> <role or person>: text"): ${m}`);
 			continue;
 		}
 		if (!byId.has(`T${x[1]}`)) note(null, `message names T${x[1]}, which is not on the board: ${m}`);
@@ -197,10 +224,16 @@ const line = (x) => `${x.ticket ? `${x.ticket}: ` : ""}${x.text}`;
 function summarize({ board, problems, questions }) {
 	const out = [`office: ${board.task || "(no task)"}`];
 	for (const t of board.rows) out.push(`  ${t.raw}  ${t.owner}  ${t.status}  evidence: ${t.evidence.length ? t.evidence.join(", ") : "-"}`);
-	if (questions.length) out.push("open questions:", ...questions.map((q) => `  - ${q}`));
+	// the person's own questions first: only the person can answer them
+	const toPerson = (q) => /->\s*person\s*:/i.test(q);
+	const ordered = [...questions.filter(toPerson), ...questions.filter((q) => !toPerson(q))];
+	if (ordered.length) out.push("open questions:", ...ordered.map((q) => `  - ${q}`));
 	const left = board.rows.filter((t) => t.status !== "done").map((t) => t.id ?? t.raw);
 	if (!board.rows.length) out.push("not ready: the board has no tickets");
-	else if (!left.length && !problems.length) out.push("ready to report");
+	else if (!left.length && !problems.length) {
+		out.push("ready to report");
+		out.push(`then record the task for the coach: node .stack-agent/bin/experience.mjs record --task ${JSON.stringify(board.task || "<task>")}`);
+	}
 	else out.push(`not ready: ${[left.length ? `${left.length} ticket(s) not done (${left.join(", ")})` : "", problems.length ? `${problems.length} problem(s) to fix` : ""].filter(Boolean).join("; ")}`);
 	return out.join("\n");
 }

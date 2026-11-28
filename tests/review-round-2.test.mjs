@@ -75,5 +75,5 @@ test("init copies only known config files from a preset folder", () => {
 	assert.equal(fs.existsSync(stray), false);
 	const dir = tempDir("stack-agent-r2-");
 	runNode(initScript, [dir, "--preset", "cli"]);
-	assert.deepEqual(fs.readdirSync(path.join(dir, ".stack-agent")).filter((f) => f.endsWith(".json")).sort(), ["guard.config.json", "verify.json"]);
+	assert.deepEqual(fs.readdirSync(path.join(dir, ".stack-agent")).filter((f) => f.endsWith(".json") && f !== "experience.json").sort(), ["guard.config.json", "verify.json"], "experience.json is init's own, not the preset's");
 });

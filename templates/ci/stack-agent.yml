@@ -33,6 +33,9 @@ jobs:
       - name: Flow map drift (only when the project has a flow map)
         if: hashFiles('.stack-agent/flow-map.md') != ''
         run: node .stack-agent/bin/flow-map.mjs
+      - name: Experience files (only when the project keeps lessons)
+        if: hashFiles('.stack-agent/experience/lessons.md') != ''
+        run: node .stack-agent/bin/experience.mjs check
 
   # Runs the real verification in CI, so a hand-written .stack-agent/evidence/latest.json proves nothing.
   # It fails until verify.json is filled in and the install step below is done. That is deliberate:

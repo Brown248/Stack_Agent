@@ -22,6 +22,7 @@
     "./skills/core/add-endpoint",
     "./skills/core/add-migration",
     "./skills/core/api-map",
+    "./skills/core/apply-lesson",
     "./skills/core/business-flow",
     "./skills/core/correct",
     "./skills/core/feature-map",

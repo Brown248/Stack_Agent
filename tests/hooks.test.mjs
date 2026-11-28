@@ -152,6 +152,7 @@ test("pre-bash asks before destructive, baseline-raising, or guard-loosening com
 		"git switch -C main",
 		"git switch --force-create main",
 		"cp other.mjs .stack-agent/bin/guard.mjs",
+		"cp mine.json .stack-agent/experience.json",
 	]) {
 		assert.equal(classify(cmd)?.decision, "ask", cmd);
 	}
@@ -213,7 +214,7 @@ test("pre-bash lets ordinary commands through", () => {
 
 test("pre-edit-protect asks before Edit/Write touches the guard's own files", () => {
 	const script = hook("pre-edit-protect.mjs");
-	for (const file of ["/r/.stack-agent/guard.config.json", "C:\\r\\.stack-agent\\guard-baseline.json", "/r/.stack-agent/bin/guard.mjs", "/r/.github/workflows/stack-agent.yml"]) {
+	for (const file of ["/r/.stack-agent/guard.config.json", "C:\\r\\.stack-agent\\guard-baseline.json", "/r/.stack-agent/bin/guard.mjs", "/r/.github/workflows/stack-agent.yml", "/r/.stack-agent/experience.json"]) {
 		const r = runNode(script, [], { input: hookInput({ tool_name: "Edit", tool_input: { file_path: file } }) });
 		assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask", file);
 	}

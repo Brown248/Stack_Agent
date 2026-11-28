@@ -28,13 +28,13 @@ claude plugin marketplace add <you>/<your-fork>
 .claude-plugin/   plugin.json, marketplace.json
 agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
                   team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
-                  team-security, team-docs (.md); see docs/office.md
+                  team-security, team-docs, team-coach (.md); see docs/office.md
 hooks/            hooks.json (wires scripts/hooks/*.mjs into Claude Code)
 skills/<library>/<name>/
                   one SKILL.md per skill, plus any scripts it calls, sorted into libraries
                   (core, engineer, efficiency, high-risk ship; misc, in-progress stay here), each with a README
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, init.mjs, sample-commits.mjs,
-                  review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-tests),
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, experience.mjs, init.mjs, sample-commits.mjs,
+                  review-findings.mjs, review-worktree.mjs, lib/ (lib/denials.mjs: the hook refusals experience.mjs reads), hooks/, ab/ (A/B harness), micro/ (micro-tests),
                   skill-scan.mjs (SkillSpector over the skills and hooks; this repo's CI only, needs Python)
                   mine-transcripts.mjs, skill-usage.mjs (read this machine's past Claude Code sessions for the mine-corrections skill, hiding secrets first; plugin-side, not vendored by init)
                   canary.mjs (does the plugin still load and its hooks still fire under the current Claude Code; this repo's CI, weekly)
@@ -53,6 +53,27 @@ Rules that keep forks healthy:
 - `init.mjs --check` reports a vendored file as `outdated` whenever its bytes differ from `scripts/`, so every script change reaches adopters as a prompt to rerun init. A new vendored script goes in `TOOLS` in `scripts/init.mjs`. When you release, bump `version` in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `package.json` together (init writes it to `.stack-agent/bin/VERSION`), and add a section to `CHANGELOG.md` and `CHANGELOG.th.md`.
 - Every script behavior has a test in `tests/`. Run `npm test` after every change.
 - `claude plugin validate . --strict` must pass after you touch `.claude-plugin/`, `skills/`, `agents/`, or `hooks/`.
+
+## Where the team's experience lives
+
+The office's coach writes under `.stack-agent/experience/`: `lessons.md` (the lessons roles read), `metrics.jsonl` (one line per finished task), `proposals/P<n>-<slug>.md` (proposed changes, with their proof), and `shared.jsonl` (each lesson sent to the Stack Agent repository, with its exact title and body). They are plain files meant to be committed, so the history is readable in the project. `node .stack-agent/bin/experience.mjs check` validates them, `for <role>` prints the lessons for a role, `trend` compares the measures, `upstream` lists the proposals for Stack Agent itself (and which were sent), and `share [--dry-run]` sends them when the owner agreed.
+
+`.stack-agent/experience.json` sets four things; leave a key out for its default. `init` writes it once:
+
+```json
+{ "apply": "auto-if-proven", "store": "project", "repo": "owner/name", "upstream": false }
+```
+
+- `apply`: `auto-if-proven` (default) lets the lead apply a proposal with real proof without waiting, never one that removes or loosens a rule, check, or step: that one waits for the person's yes. `approve` waits for the person on every proposal. There is no mode that applies everything.
+- `store`: `project` (default) keeps the files in the project and committed. `local` keeps them out of git.
+- `upstream`: `false` (default) keeps the proposals of kind `plugin` in the project. `true` means the project owner agreed that lessons about Stack Agent itself are sent automatically. `init` asks the owner once and records the answer with `--share-lessons yes` or `--share-lessons no`; until then a run of `init` prints `sharing lessons: not asked yet`.
+- `repo`: `owner/name` of the Stack Agent repository the lessons go to. `init` fills it in from the plugin's own `.claude-plugin/plugin.json`, so a fork sends to itself.
+
+`node .stack-agent/bin/experience.mjs share` sends, when `upstream` is `true`, each `plugin` proposal not sent before as a GitHub issue on `repo` (with `gh issue create`). Only the target and the Why and Change leave the project, with code blocks, links, emails, paths other than Stack Agent's own, long tokens, the user name, and the project's names taken out; the Proof stays. Each send is logged in `shared.jsonl`, and a proposal is never sent twice. When `gh` fails it prints `not sent` and exits 1. `--dry-run` prints what would be sent. Without the owner's yes it sends nothing and says so.
+
+The file is protected (`scripts/hooks/protected-paths.mjs`): an Edit or Write of it, or a shell write to it, asks a human, so no agent can turn sharing on or change `apply` by itself.
+
+The coach owns `.stack-agent/experience/**` in `team.md`. It never edits a job description, skill, guard rule, `verify.json`, or `rules.md`, and never applies or sends anything; the `apply-lesson` skill applies a proposal.
 
 ## Add a preset
 

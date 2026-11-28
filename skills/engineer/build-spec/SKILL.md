@@ -10,6 +10,10 @@ One agent building a whole spec runs out of room: its context fills with the fir
 
 For one ticket or a small piece of work, use `build-ticket`: call the Skill tool with `build-ticket`.
 
+## Inside the office
+
+When an office role runs this skill (the tickets come from `.stack-agent/office/board.md`), skip the integration branch, the commits, and the tracker parts: the office forbids commits and has no tracker. The lead already gave each ticket to a role, so build only your own ticket, and put the evidence on the board.
+
 ## 1. Read the spec, the tickets, and the tracker
 
 Read `.stack-agent/workflow/tracker.md` first. It says how this project fetches tickets, finds the blockers of a ticket, and closes work. If it does not exist, tell the user to type `/stack-agent:setup-workflow` and stop.
@@ -62,7 +66,7 @@ The three roles:
 Launch an implementer for each ticket on the frontier. Its brief adds these instructions:
 
 1. Check that your worktree is based on the integration branch tip (`git merge-base --is-ancestor feat/<spec-slug> HEAD`). If not, reset your branch onto it before touching anything.
-2. Call the Skill tool with `name` set to `test-first` and build the ticket test-first. Use the project's own commands for typecheck, lint, and tests (read `package.json` or the project's own build files; do not assume a language).
+2. Call the Skill tool with `skill` set to `test-first` and build the ticket test-first. Use the project's own commands for typecheck, lint, and tests (read `package.json` or the project's own build files; do not assume a language).
 3. Before reporting done, merge the integration branch tip into your branch, so your work is tested together with what already landed. Run the ticket's tests again.
 4. Commit on your ticket branch. Report: the branch name, the final commit, the commands you ran and their results, and anything you did not do.
 
@@ -86,7 +90,7 @@ When every ticket is merged, check out the integration branch and prove it as a 
    ```
 
    Keep its evidence file path (`.stack-agent/evidence/verify-*.json`) for the report.
-3. Call the Skill tool with `name` set to `stack-agent:review-change`, with the commit from step 2 as the fixed point and the spec as the spec. Use the full name: a bare `review-change` can start Claude Code's own review command, which takes an effort level and reviews the working tree, not a fixed point. Collect all its findings.
+3. Call the Skill tool with `skill` set to `stack-agent:review-change`, with the commit from step 2 as the fixed point and the spec as the spec. Use the full name: a bare `review-change` can start Claude Code's own review command, which takes an effort level and reviews the working tree, not a fixed point. Collect all its findings.
 4. Give every real finding to one fresh implementer subagent, on its own branch, merged back through a merger as in step 5. Then repeat points 1 and 2.
 
 If a check cannot run here, say which one and why. Never report it as passing.

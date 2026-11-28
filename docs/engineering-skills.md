@@ -1,6 +1,6 @@
 # The engineering skills
 
-Stack Agent has 19 skills of its own (`verify`, `debug`, `reflect`, and so on; see the [README](../README.md)) and 31 more for everyday engineering work: test-first development, code review, pull request bodies, domain modeling, planning with tickets, and more. All of them are Stack Agent's own, written for this plugin. This page says how to start each one, what it needs, and what it changes, so a teammate can use them the day the plugin is installed.
+Stack Agent has 20 skills of its own (`verify`, `debug`, `reflect`, `office`, and so on; see the [README](../README.md)) and 31 more, 25 that ship and 6 kept in the repository (`misc`, `in-progress`) that are not installed, for everyday engineering work: test-first development, code review, pull request bodies, domain modeling, planning with tickets, and more. All of them are Stack Agent's own, written for this plugin. This page says how to start each one, what it needs, and what it changes, so a teammate can use them the day the plugin is installed.
 
 [ภาษาไทย](th/engineering-skills.md)
 
@@ -18,7 +18,7 @@ Restart Claude Code. Skills sit in library folders (`skills/<library>/<name>/`),
 
 Every installed skill is listed to Claude, and any agent can start any of them: ask in plain words ("build this test-first" loads `test-first`) or type `/stack-agent:<name>`, for example `/stack-agent:sort-issues`. The skills that change your machine or your repository (see "What changes your machine") say in their description to start only when you ask for them.
 
-Type `/stack-agent:which-skill` if you are not sure which one fits; it reads the skills that are installed and tells you which skill or flow suits your situation. The short form (`/tdd`) works too while no other plugin has a skill of the same name; when two do, use the full `/stack-agent:` form.
+Type `/stack-agent:which-skill` if you are not sure which one fits; it reads the skills that are installed and tells you which skill or flow suits your situation. The short form (`/test-first`) works too while no other plugin has a skill of the same name; when two do, use the full `/stack-agent:` form.
 
 ## Without an issue tracker
 
@@ -87,7 +87,7 @@ The Library column is the folder under `skills/`. Skills in `misc` and `in-progr
 
 ## What changes your machine or your repository
 
-Claude starts these only when you ask for them, and each does something you should know about first:
+Three skills wait for you: their descriptions start "Use only when the user asks", so Claude starts them only on your request. They are `git-guardrails`, `step-script`, and `upgrade-dependency`. The three in `misc` (`commit-hooks`, `course-exercises`, `typed-test-fixtures`) work the same way, but `misc` is not installed by the plugin. Every other skill starts on its own when your request matches it, but each still asks before it changes your machine; for example, `architecture-scan` opens a browser only with your agreement. Each of these does something you should know about first:
 
 - `git-guardrails` can write `~/.claude/settings.json` and `~/.claude/hooks/` (it asks project or all projects). It blocks every plain `git push`, which Stack Agent allows. The hook is a small Node script, so it needs no `jq` and works for the Bash and PowerShell tools. Stack Agent's own hooks already ask before a force-push, `reset --hard`, `clean`, and a branch deletion.
 - `commit-hooks` installs packages, runs `npx husky init` (which sets `core.hooksPath`), and adds Prettier through lint-staged. In a Stack Agent project keep `.stack-agent/` out of Prettier.

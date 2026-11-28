@@ -28,13 +28,13 @@ claude plugin marketplace add <you>/<your-fork>
 .claude-plugin/   plugin.json, marketplace.json
 agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
                   team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
-                  team-security, team-docs (.md); see docs/office.md
+                  team-security, team-docs, team-coach (.md); see docs/office.md
 hooks/            hooks.json (ผูก scripts/hooks/*.mjs เข้ากับ Claude Code)
 skills/<library>/<name>/
                   SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้ แบ่งเป็นห้องสมุด
                   (core, engineer, efficiency, high-risk ติดไปกับ plugin ส่วน misc, in-progress อยู่ใน repo เท่านั้น) แต่ละห้องมี README
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, init.mjs, sample-commits.mjs,
-                  review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-test),
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, experience.mjs, init.mjs, sample-commits.mjs,
+                  review-findings.mjs, review-worktree.mjs, lib/ (lib/denials.mjs: การที่ hook ปฏิเสธ ที่ experience.mjs อ่าน), hooks/, ab/ (A/B harness), micro/ (micro-test),
                   skill-scan.mjs (SkillSpector สแกน skill และ hook ใช้เฉพาะใน CI ของ repo นี้ ต้องมี Python)
                   mine-transcripts.mjs, skill-usage.mjs (อ่าน session เก่าของ Claude Code บนเครื่องนี้ให้ skill mine-corrections ซ่อนรหัสลับก่อน ฝั่ง plugin ไม่ถูก vendor โดย init)
                   canary.mjs (ตรวจว่าปลั๊กอินยังโหลดและ hook ยังทำงานภายใต้ Claude Code รุ่นปัจจุบันไหม ใช้ใน CI ของ repo นี้ ทุกสัปดาห์)
@@ -53,6 +53,27 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
 - `init.mjs --check` รายงานไฟล์ที่คัดลอกไว้เป็น `outdated` เมื่อเนื้อหาไม่ตรงกับ `scripts/` ทุก byte ดังนั้นทุกการแก้ script จะไปถึงทีมที่ใช้งานในรูปของคำเตือนให้รัน init ซ้ำ script ใหม่ที่ต้องคัดลอกให้เพิ่มใน `TOOLS` ของ `scripts/init.mjs` และเมื่อออก release ให้เพิ่ม `version` ใน `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` และ `package.json` พร้อมกัน (init จะเขียนค่านี้ลง `.stack-agent/bin/VERSION`) แล้วเพิ่มหัวข้อใน `CHANGELOG.md` และ `CHANGELOG.th.md`
 - ทุกพฤติกรรมของ script มีเทสใน `tests/` ให้รัน `npm test` ทุกครั้งที่แก้
 - `claude plugin validate . --strict` ต้องผ่านหลังแก้ `.claude-plugin/`, `skills/`, `agents/` หรือ `hooks/`
+
+## ประสบการณ์ของทีมอยู่ที่ไหน
+
+โค้ชของออฟฟิศเขียนลง `.stack-agent/experience/`: `lessons.md` (บทเรียนที่ตำแหน่งต่างๆ อ่าน), `metrics.jsonl` (หนึ่งบรรทัดต่อหนึ่งงานที่จบ) `proposals/P<n>-<slug>.md` (การเปลี่ยนที่เสนอ พร้อมหลักฐาน) และ `shared.jsonl` (บทเรียนที่ส่งไป repo ของ Stack Agent แล้ว พร้อมหัวข้อและเนื้อหาที่ส่งจริง) เป็นไฟล์ธรรมดาที่ควร commit ไปกับโปรเจค ประวัติจึงอ่านได้ในโปรเจค `node .stack-agent/bin/experience.mjs check` ตรวจไฟล์ `for <ตำแหน่ง>` พิมพ์บทเรียนของตำแหน่งนั้น `trend` เทียบตัวเลข `upstream` แสดงข้อเสนอสำหรับ Stack Agent เอง (และอันไหนส่งแล้ว) และ `share [--dry-run]` ส่งข้อเสนอพวกนั้นเมื่อเจ้าของตกลงแล้ว
+
+`.stack-agent/experience.json` ตั้งได้สี่อย่าง ไม่ใส่ key ไหนก็ใช้ค่าเริ่มต้น `init` เขียนไฟล์นี้ให้ครั้งเดียว:
+
+```json
+{ "apply": "auto-if-proven", "store": "project", "repo": "owner/name", "upstream": false }
+```
+
+- `apply`: `auto-if-proven` (ค่าเริ่มต้น) ให้ lead ใช้ข้อเสนอที่มีหลักฐานจริงได้เลยโดยไม่รอ ยกเว้นข้อเสนอที่ตัดหรือผ่อนกฎ check หรือขั้นตอน อันนั้นรอคนตอบตกลง `approve` รอคนทุกข้อเสนอ ไม่มีโหมดที่ใช้ทุกอย่าง
+- `store`: `project` (ค่าเริ่มต้น) เก็บไฟล์ในโปรเจคและ commit `local` เก็บนอก git
+- `upstream`: `false` (ค่าเริ่มต้น) ข้อเสนอชนิด `plugin` อยู่ในโปรเจค `true` แปลว่าเจ้าของโปรเจคตกลงให้ส่งบทเรียนเกี่ยวกับ Stack Agent เองไปอัตโนมัติ `init` ถามเจ้าของครั้งเดียว แล้วจดคำตอบด้วย `--share-lessons yes` หรือ `--share-lessons no` ก่อนได้คำตอบ `init` จะพิมพ์ `sharing lessons: not asked yet`
+- `repo`: `owner/name` ของ repo Stack Agent ที่บทเรียนจะไป `init` ใส่ให้จาก `.claude-plugin/plugin.json` ของ plugin เอง fork ก็เลยส่งหาตัวเอง
+
+`node .stack-agent/bin/experience.mjs share` ทำงานเมื่อ `upstream` เป็น `true` มันส่งข้อเสนอ `plugin` ที่ยังไม่เคยส่ง เป็น GitHub issue ไปที่ `repo` (ด้วย `gh issue create`) สิ่งที่ออกจากโปรเจคมีแค่ target กับ Why และ Change ที่ตัด code block ลิงก์ อีเมล path ที่ไม่ใช่ของ Stack Agent token ยาวๆ ชื่อผู้ใช้ และชื่อโปรเจคออกแล้ว ส่วน Proof อยู่ในโปรเจค ทุกครั้งที่ส่งจะจดไว้ใน `shared.jsonl` และไม่ส่งซ้ำ ถ้า `gh` พังจะพิมพ์ `not sent` และจบด้วย exit 1 `--dry-run` พิมพ์ว่าจะส่งอะไร ถ้าเจ้าของยังไม่ตกลงจะไม่ส่งอะไรและบอกตามนั้น
+
+ไฟล์นี้ถูกกันไว้ (`scripts/hooks/protected-paths.mjs`) การ Edit หรือ Write หรือเขียนผ่าน shell ต้องให้คนกดอนุญาต agent จึงเปิดการส่งหรือเปลี่ยน `apply` เองไม่ได้
+
+โค้ชเป็นเจ้าของ `.stack-agent/experience/**` ใน `team.md` ไม่แก้ JD, skill, กฎ guard, `verify.json` หรือ `rules.md` เอง และไม่ใช้หรือส่งอะไรเอง skill `apply-lesson` เป็นตัวใช้ข้อเสนอ
 
 ## เพิ่ม preset
 

@@ -28,7 +28,7 @@ Before the first test file is written, and before any source file is edited:
 3. Ask the user to confirm them. Wait for the answer. If the user cannot answer (a non-interactive run, nobody present), say in the message that you are proceeding on the named seams because the user is not reachable, and go on.
 4. Do not write a test at a seam that was not confirmed or named this way.
 
-If the shape of the interface is itself in question (where the seam belongs, how much the module should hide), call the Skill tool with `name` set to `module-design`. It holds the shared vocabulary: module, interface, depth, seam, adapter. It is a reference to read, not a session to run.
+If the shape of the interface is itself in question (where the seam belongs, how much the module should hide), call the Skill tool with `skill` set to `module-design`. It holds the shared vocabulary: module, interface, depth, seam, adapter. It is a reference to read, not a session to run.
 
 ## 3. The loop
 

@@ -29,7 +29,7 @@ If the area is already covered, say which checks and tests cover it.
 
 Make one structural move at a time: extract one function, rename one name, move one file. Run the tests after each move (`node .stack-agent/bin/verify.mjs --skip-checks`, or the project's test command). If a move turns something red, undo that move and make it smaller. Do not push on with a red tree.
 
-Use the design skills for the shape of the result. A new module should hide more than it exposes (see the codebase-design skill). Keep a seam where a caller or a test needs to replace a part.
+Use the design skills for the shape of the result. A new module should hide more than it exposes (see the module-design skill). Keep a seam where a caller or a test needs to replace a part.
 
 Keep to the structure. In the same change do not add features, fix bugs, change messages, reorder output, or tidy code the refactor does not reach.
 

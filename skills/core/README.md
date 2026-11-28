@@ -7,6 +7,7 @@ Any agent can start any of these from a plain request, or you can type `/stack-a
 - **[add-endpoint](./add-endpoint/SKILL.md)**: Add an HTTP endpoint with its contract, test, and API map row.
 - **[add-migration](./add-migration/SKILL.md)**: Change the database schema with a migration that runs.
 - **[api-map](./api-map/SKILL.md)**: Find which file handles an endpoint and what it calls.
+- **[apply-lesson](./apply-lesson/SKILL.md)**: Apply a proposal from the office's coach, with its proof checked: on the lead's own when it is proven and loosens nothing (the default), otherwise after the person approves it.
 - **[business-flow](./business-flow/SKILL.md)**: Map how a business process runs end to end, and check the map against the code and the verify checks.
 - **[correct](./correct/SKILL.md)**: Turn a mistake that keeps coming back into a guard rule or a test.
 - **[feature-map](./feature-map/SKILL.md)**: Find where something a user does lives in the code.

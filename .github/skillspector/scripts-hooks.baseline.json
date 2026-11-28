@@ -4,7 +4,7 @@
   "rules": [],
   "fingerprints": [
     {
-      "hash": "sha256:6095533eb29a30a4ae530f48df1974ed64297abfda9ea4866adb177756b9e0fa",
+      "hash": "sha256:c0a002e7250e39f217c8aa70f469985cb1d3855c4ed0b03cffd0d0e72c17fc09",
       "rule_id": "TM1",
       "file": "pre-bash.mjs",
       "reason": "false positive (2026-10-27): --no-verify, reset --hard, and --force appear in the messages and comments of the hook that blocks or asks before them; re-fingerprinted 2026-10-29: the hooks changed in PR #22, so the hashes of 2026-10-27 no longer matched"

@@ -32,7 +32,7 @@ test("every skill that another skill starts through the Skill tool exists and is
 		for (const file of filesOf(s.dir).filter((f) => f.endsWith(".md"))) {
 			for (const m of fs.readFileSync(file, "utf8").matchAll(/Skill tool[^.\n]*/g)) {
 				for (const q of m[0].matchAll(/["`](?:stack-agent:)?([a-z][a-z0-9-]+)["`]/g)) {
-					if (q[1] === "Skill" || q[1] === "name") continue;
+					if (q[1] === "Skill" || q[1] === "name" || q[1] === "skill") continue;
 					found++;
 					const where = path.relative(repoRoot, file);
 					assert.ok(names.includes(q[1]), `${where} starts "${q[1]}", which is not a skill`);

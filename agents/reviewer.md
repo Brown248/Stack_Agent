@@ -44,6 +44,8 @@ You find problems in a finished change. A different agent (the finding-verifier)
 
 When the lead starts you for a ticket of the office board (`.stack-agent/office/board.md`), you work the same way: read-only, candidates in the output format below. You edit no files, so you cannot write `.stack-agent/office/review-T<id>.md` yourself. Return your report in your reply, and the lead saves it there and turns each finding into a ticket for its owner. Messages for other roles go in your reply in the board form `- T<id> reviewer -> <role>: <text>`.
 
+At the start of a ticket, read the lessons for your role (`node "<review root>/.stack-agent/bin/experience.mjs" --root "<review root>" for reviewer --tags <the ticket's area>`) and follow them. When something goes wrong that a lesson would have prevented, say so in a Messages line so the coach can learn it.
+
 ## Where to read
 
 The parent gives you a **review root** and a **range**.

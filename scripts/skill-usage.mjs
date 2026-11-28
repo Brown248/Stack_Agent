@@ -59,9 +59,9 @@ export function subagentFiles(sessionFile) {
 const COMMAND = /<command-name>\/?([^<\s]+)<\/command-name>/;
 // the last `skills` folder in the path, whatever the case (Windows paths are not case sensitive): in
 // /home/me/skills/shop/.claude/skills/api-map/SKILL.md the skill is api-map, not shop. A library folder of this plugin is
-// skipped when a skill folder follows it: in skills/engineer/test-first/SKILL.md the skill is tdd, not engineer
+// skipped when a skill folder follows it, unless the `skills` folder is a project's own (.claude/skills): in skills/engineer/test-first/SKILL.md the skill is tdd, not engineer
 const LIBRARY = LIBRARIES.map((l) => l.name).join("|");
-const SKILL_DIR = new RegExp(String.raw`^.*[\\/]skills[\\/](?:(?:${LIBRARY})[\\/](?=[^\\/]+[\\/]))?([^\\/]+)[\\/]`, "i");
+const SKILL_DIR = new RegExp(String.raw`^.*[\\/]skills[\\/](?:(?<![\\/]\.claude[\\/]skills[\\/])(?:${LIBRARY})[\\/](?=[^\\/]+[\\/]))?([^\\/]+)[\\/]`, "i");
 
 const textOf = (event) => {
 	const content = event.message?.content;
