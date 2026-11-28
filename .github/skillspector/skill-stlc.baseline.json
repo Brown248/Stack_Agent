@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [],
+  "fingerprints": [
+    {
+      "hash": "sha256:475f2a8a50a774804d21a57fe76e842c5747571c88fe1b2312275c936e87fa01",
+      "rule_id": "TM1",
+      "file": "SKILL.md",
+      "reason": "false positive (2026-11-27): the match is `--skip-tests` in the command that runs one new case while iterating; the skill says the final verify run must be the full one, and verify records a run with that flag as partial"
+    }
+  ]
+}

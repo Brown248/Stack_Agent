@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "./helpers.mjs";
 
-const script = path.join(repoRoot, "skills/git-guardrails/scripts/block-dangerous-git.mjs");
+const script = path.join(repoRoot, "skills/high-risk/git-guardrails/scripts/block-dangerous-git.mjs");
 const { blocked } = await import(pathToFileURL(script).href);
 const run = (command) => spawnSync(process.execPath, [script], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }), encoding: "utf8" });
 
@@ -51,10 +51,10 @@ test("as a hook it exits 2 with a BLOCKED message on stderr, and 0 with nothing 
 });
 
 test("the skill installs the hook for both shell tools, as a Node command with no jq", () => {
-	const skill = fs.readFileSync(path.join(repoRoot, "skills/git-guardrails/SKILL.md"), "utf8");
+	const skill = fs.readFileSync(path.join(repoRoot, "skills/high-risk/git-guardrails/SKILL.md"), "utf8");
 	assert.match(skill, /"matcher": "Bash\|PowerShell"/);
 	assert.match(skill, /"command": "node"/);
 	assert.doesNotMatch(skill, /\bjq\b/);
-	assert.ok(fs.existsSync(path.join(repoRoot, "skills/git-guardrails/scripts/block-dangerous-git.mjs")));
-	assert.ok(!fs.existsSync(path.join(repoRoot, "skills/git-guardrails/scripts/block-dangerous-git.sh")), "the bash script that needed jq is gone");
+	assert.ok(fs.existsSync(path.join(repoRoot, "skills/high-risk/git-guardrails/scripts/block-dangerous-git.mjs")));
+	assert.ok(!fs.existsSync(path.join(repoRoot, "skills/high-risk/git-guardrails/scripts/block-dangerous-git.sh")), "the bash script that needed jq is gone");
 });

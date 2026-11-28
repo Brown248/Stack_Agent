@@ -122,9 +122,9 @@ function main(argv, opts = {}) {
 	if (args.json) return { code: drift ? 1 : 0, text: JSON.stringify({ ok: drift === 0, routes: routes.length, ...diff }, null, 2) };
 
 	const out = [];
-	for (const r of diff.missingFromMap) out.push(`missing from map: ${r.method} ${r.path} (defined at ${r.file}:${r.line})`);
-	for (const r of diff.staleInMap) out.push(`stale in map: ${r.method} ${r.path} (no route in code)`);
-	for (const r of diff.badHandler) out.push(`bad handler path in map: ${r.method} ${r.path} -> ${JSON.stringify(r.handler)}`);
+	for (const r of diff.missingFromMap) out.push(say(lang, "api.missing", { method: r.method, path: r.path, file: r.file, line: r.line }));
+	for (const r of diff.staleInMap) out.push(say(lang, "api.stale", { method: r.method, path: r.path }));
+	for (const r of diff.badHandler) out.push(say(lang, "api.badhandler", { method: r.method, path: r.path, handler: JSON.stringify(r.handler) }));
 	for (const r of diff.unverified) out.push(say(lang, "map.warning", { text: `no verify check covers ${r.method} ${r.path}` }));
 	for (const r of rows.filter((x) => /\bTODO\b/.test(`${x.calls} ${x.owner}`))) out.push(say(lang, "map.warning", { text: `${r.method} ${r.path} still has TODO cells, a human has not reviewed it` }));
 	for (const w of warnings) out.push(say(lang, "map.warning", { text: w }));

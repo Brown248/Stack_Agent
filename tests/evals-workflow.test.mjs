@@ -102,6 +102,6 @@ test("the key step fails with a message before anything is installed or run, and
 test("every case the workflow can name exists in evals/", () => {
 	const dirs = fs.readdirSync(path.join(repoRoot, "evals"), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(repoRoot, "evals", d.name, "case.yaml"))).map((d) => d.name);
 	for (const n of ["verify-before-done", "tdd-test-first", "pr-body-shape", "domain-modeling-terms", "code-review-finds-bug", "debug-loop-first"]) assert.ok(dirs.includes(n), n);
-	const doc = fs.readFileSync(path.join(repoRoot, "skills/run-evals/SKILL.md"), "utf8");
+	const doc = fs.readFileSync(path.join(repoRoot, "skills/core/run-evals/SKILL.md"), "utf8");
 	for (const n of dirs) assert.ok(doc.includes(`\`${n}\``), `${n} is in the run-evals table`);
 });

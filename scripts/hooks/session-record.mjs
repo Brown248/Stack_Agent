@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { matchesAny } from "../lib/files.mjs";
+import { denialsFile } from "../lib/denials.mjs";
 import { SESSIONS_DIR, VERIFY_CONFIG, changedFiles, codeFingerprint, ignoreList } from "../lib/fingerprint.mjs";
 
 const SESSION_TTL_MS = 7 * 24 * 3600_000;
@@ -19,6 +20,41 @@ export const startFile = (root, sessionId) => path.join(sessionsDir(root), `${sa
 export const stateFile = (root, sessionId) => path.join(sessionsDir(root), `${safeId(sessionId)}.json`);
 // blob ids of the files the guard hooks last checked, so a shell command is only blamed for what it changed
 export const seenFile = (root, sessionId) => path.join(sessionsDir(root), `${safeId(sessionId)}.seen.json`);
+
+// The text of .stack-agent/team.md as it was when a team role first acted in this session. A role cannot be allowed to
+// rewrite or delete the file that limits it, so the office hooks judge with this copy when the file differs or is gone.
+export const teamSnapshotFile = (root, sessionId) => path.join(sessionsDir(root), `${safeId(sessionId)}.team.md`);
+export function readTeamSnapshot(root, sessionId) {
+	try {
+		return fs.readFileSync(teamSnapshotFile(root, sessionId), "utf8");
+	} catch {
+		return null;
+	}
+}
+// first writer wins: a later copy could be of a file a role already changed
+export function saveTeamSnapshot(root, sessionId, text) {
+	try {
+		fs.mkdirSync(sessionsDir(root), { recursive: true });
+		fs.writeFileSync(teamSnapshotFile(root, sessionId), text, { flag: "wx" });
+	} catch {}
+}
+// the person (the main session, never a team role) changed team.md: the saved copy follows, so the roles get the new rules
+export function replaceTeamSnapshot(root, sessionId, text) {
+	try {
+		if (!fs.existsSync(teamSnapshotFile(root, sessionId))) return;
+		fs.writeFileSync(teamSnapshotFile(root, sessionId), text);
+	} catch {}
+}
+// what the office check last saw for one agent (a subagent id, else its role), as rel path -> blob id or "deleted";
+// kept apart from the guard's seen record so one agent's command never absorbs another's change
+export const officeSeenFile = (root, sessionId, agentKey) => path.join(sessionsDir(root), `${safeId(sessionId)}.office-${safeId(agentKey)}.seen.json`);
+export const readOfficeSeen = (root, sessionId, agentKey) => readJsonOr(officeSeenFile(root, sessionId, agentKey), null);
+export function writeOfficeSeen(root, sessionId, agentKey, ids) {
+	try {
+		fs.mkdirSync(sessionsDir(root), { recursive: true });
+		fs.writeFileSync(officeSeenFile(root, sessionId, agentKey), JSON.stringify(ids));
+	} catch {}
+}
 
 // A note outside the repo that this session already had a baseline (or that taking one was skipped), so deleting
 // the in-repo record cannot make a later hook take a fresh baseline from an already-changed tree.
@@ -187,6 +223,9 @@ export function noteSeen(root, sessionId, rel, id) {
 	} catch {}
 }
 
+// What the office hooks stopped (the coach counts them): written to a per-session file next to the session records.
+export { denialsFile, noteDenial, readDenials } from "../lib/denials.mjs";
+
 // last activity of a session: the newest of its start file (written once) and its state file (rewritten each stop)
 export function lastActivity(root, id) {
 	let newest = 0;
@@ -212,13 +251,19 @@ function pruneLedger() {
 function pruneOld(root) {
 	pruneLedger();
 	const dir = sessionsDir(root);
-	const ids = new Set((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((n) => n.endsWith(".json")).map((n) => n.replace(/(\.start|\.seen)?\.json$/, "")));
+	const ids = new Set((fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((n) => n.endsWith(".json") && !n.includes(".office-")).map((n) => n.replace(/(\.start|\.seen)?\.json$/, "")));
 	for (const id of ids) {
 		if (Date.now() - lastActivity(root, id) <= SESSION_TTL_MS) continue;
 		// the notes go with the record, so a session resumed after pruning starts clean instead of looking tampered with
-		for (const file of [startFile(root, id), stateFile(root, id), seenFile(root, id), seenLog(root, id), reportsLog(root, id), ledgerFile(root, id, "taken"), ledgerFile(root, id, "skipped")]) {
+		for (const file of [startFile(root, id), stateFile(root, id), seenFile(root, id), seenLog(root, id), reportsLog(root, id), denialsFile(root, id), ledgerFile(root, id, "taken"), ledgerFile(root, id, "skipped"), teamSnapshotFile(root, id)]) {
 			try {
 				fs.unlinkSync(file);
+			} catch {}
+		}
+		for (const name of fs.readdirSync(dir)) {
+			if (!name.startsWith(`${id}.office-`)) continue;
+			try {
+				fs.unlinkSync(path.join(dir, name));
 			} catch {}
 		}
 	}

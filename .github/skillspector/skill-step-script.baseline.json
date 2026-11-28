@@ -6,12 +6,18 @@
       "id": "PE3",
       "path": "*template.sh",
       "message": "*.env*",
-      "reason": "accepted risk (2026-10-31): template.sh reads and writes the project's .env, which holds secrets; the skill now tells the agent to check the file is ignored first; it starts only when a person types it (mattpocock/skills)"
+      "reason": "accepted risk (2026-10-31): template.sh reads and writes the project's .env, which holds secrets; the skill now tells the agent to check the file is ignored first; its description begins \"Use only when the user asks\", so the model starts it only on a request; re-reviewed 2026-11-27 after the rewrite"
     },
     {
       "id": "LP3",
       "path": "*SKILL.md",
-      "reason": "accepted risk (2026-10-31): the skill declares no allowed-tools; it starts only when a person types it (mattpocock/skills)"
+      "reason": "accepted risk (2026-10-31): the skill declares no allowed-tools; its description begins \"Use only when the user asks\", so the model starts it only on a request; re-reviewed 2026-11-27 after the rewrite"
+    },
+    {
+      "id": "PE3",
+      "path": "*SKILL.md",
+      "message": "*.env*",
+      "reason": "accepted risk (2026-11-27): the description says the script can write secrets to .env; the template refuses an .env file git does not ignore, and its description begins \"Use only when the user asks\", so the model starts it only on a request"
     }
   ],
   "fingerprints": []

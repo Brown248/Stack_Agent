@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [
+    {
+      "id": "TM1",
+      "path": "*SKILL.md",
+      "message": "*--skip-tests*",
+      "reason": "false positive (2026-11-27): the matches are `--skip-tests` in the command that runs only the new checks to show them failing before any code; the skill writes no code and the final full verify belongs to whoever builds the change"
+    }
+  ],
+  "fingerprints": []
+}

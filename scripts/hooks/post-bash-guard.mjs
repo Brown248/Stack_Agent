@@ -13,12 +13,17 @@ import path from "node:path";
 import { baselineVersion, compareToBaseline, loadConfig, runGuard } from "../guard.mjs";
 import { ConfigError, readJson, realPath, toPosix } from "../lib/files.mjs";
 import { changedFiles, gitTop } from "../lib/fingerprint.mjs";
+import { isBoardFile, mayEdit, roleOf } from "../lib/team.mjs";
+import { commandStart, noteActivity, officeTreeState, othersBusy } from "./office-activity.mjs";
+import { officeOf } from "./office-context.mjs";
 import { findUp, readHookInput } from "./read-input.mjs";
-import { blobIds, noteReport, readSeen, seenLogOffset, writeSeen } from "./session-record.mjs";
+import { blobIds, noteReport, readOfficeSeen, readSeen, noteDenial, readStart, seenLogOffset, writeOfficeSeen, writeSeen } from "./session-record.mjs";
 
 const CONFIG = ".stack-agent/guard.config.json";
-// past this many changed files (a checkout, an install into a tracked folder) the check is left to the Stop hook
+// past this many changed files (a checkout, an install into a tracked folder) the guard check is left to the Stop hook (the office check still runs)
 const MAX_FILES = 2000;
+// the office report names this many files, then counts the rest
+const MAX_LISTED = 40;
 
 const input = readHookInput();
 // real paths on both sides: git reports the top with long names, a Windows temp folder may be an 8.3 short name
@@ -27,6 +32,12 @@ const gitRoot = gitTop(cwd);
 const top = gitRoot ? realPath(gitRoot) : null;
 const changed = top ? (changedFiles(top) ?? []) : [];
 const failures = [];
+// a team role's shell command may not change files outside its area (the office, scripts/lib/team.mjs); this cannot undo it
+const role = roleOf(input.agent_type);
+const outsideArea = [];
+const officeNotes = [];
+let officeRoot = null;
+if (role) officeCheck();
 if (changed.length <= MAX_FILES) {
 	// project root -> its changed files, relative to that root
 	const byRoot = new Map();
@@ -56,6 +67,12 @@ if (changed.length <= MAX_FILES) {
 		if (fresh.length) check(root, fresh);
 	}
 }
+if (outsideArea.length && officeRoot) noteDenial(officeRoot, input.session_id, role, "post", `${outsideArea.length} file(s) changed outside the area: ${outsideArea[0]}`);
+if (officeNotes.length || outsideArea.length) {
+	const outside = outsideArea.length ? `stack-agent office: that command changed files outside ${role}'s area. Revert each one (a deleted file comes back with git restore), or write what is needed on the board for the lead to hand to its owner.\n${outsideArea.slice(0, MAX_LISTED).join("\n")}\n${outsideArea.length > MAX_LISTED ? `... and ${outsideArea.length - MAX_LISTED} more\n` : ""}` : "";
+	process.stderr.write(officeNotes.map((n) => `stack-agent office: ${n}\n`).join("") + outside);
+	process.exitCode = 2;
+}
 if (failures.length) {
 	process.stderr.write(`stack-agent guard: that command changed files that now break rules. Fix them now, in the code; never raise the baseline.\n${failures.join("\n")}\n`);
 	process.exitCode = 2;
@@ -80,4 +97,42 @@ function check(root, fresh) {
 		process.stderr.write(`stack-agent guard: config error in ${shown(CONFIG)}: ${err.message}\n`);
 		process.exitCode = 1;
 	}
+}
+
+
+// The office check, for a team role only. It finds the team file the way the edit hook does (walking up from the working
+// folder), judges with the copy saved when the role first acted if the file was changed or removed since, and looks at
+// every file that changed since THIS agent's last command, deleted and moved ones included: its own seen record, apart
+// from the guard's, so another agent's command never hides a change. It is path matching only, so it runs whatever
+// the number of changed files.
+function officeCheck() {
+	try {
+		const office = officeOf({ ...input, cwd }, cwd, undefined);
+		if (!office) return;
+		officeRoot = office.root;
+		if (office.tamper) officeNotes.push(`team.md was ${office.tamper === "removed" ? "removed" : "changed"} by ${role}; restore it (the rules in force are the ones it had when ${role} started working)`);
+		if (!top) return;
+		const teamRoot = realPath(office.root);
+		const now = officeTreeState(top, teamRoot);
+		const agentKey = input.agent_id ?? role;
+		// the before-shell hook saved the tree as this command started; without that (an older hook), start from this
+		// agent's last command, or for its first from what the guard last saw and the files deleted when the session began
+		let seen = readOfficeSeen(teamRoot, input.session_id, agentKey);
+		if (!seen) {
+			const start = readStart(teamRoot, input.session_id);
+			seen = { ...Object.fromEntries(Object.entries(start?.dirty ?? {}).filter(([, v]) => v === "deleted")), ...readSeen(teamRoot, input.session_id) };
+		}
+		writeOfficeSeen(teamRoot, input.session_id, agentKey, now);
+		const started = commandStart(teamRoot, input.session_id, agentKey);
+		noteActivity(teamRoot, input.session_id, agentKey, role, "end");
+		// another role that was busy while this command ran answers for the files in its own area
+		const busy = started === null ? [] : othersBusy(teamRoot, input.session_id, agentKey, started);
+		for (const [rel, state] of Object.entries(now)) {
+			if (seen[rel] === state || isBoardFile(rel)) continue; // every role writes the board
+			const verdict = office.team.problems.length ? { ok: false, reason: `.stack-agent/team.md has problems, so ${role} edits nothing: ${office.team.problems.join("; ")}` } : mayEdit(office.team, role, rel, teamRoot);
+			if (verdict.ok) continue;
+			if (!office.team.problems.length && busy.some((other) => mayEdit(office.team, other, rel, teamRoot).ok)) continue;
+			outsideArea.push(`${rel}${state === "deleted" ? " (deleted or moved away)" : ""}: ${verdict.reason}`);
+		}
+	} catch {}
 }

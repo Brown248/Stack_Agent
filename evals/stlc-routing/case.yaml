@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: stlc-routing
+description: Asked for a test plan, the agent should use the stlc skill and plan cases on both sides of the limit, each with a place to live.
+tags: [skills, read-only]
+context:
+  scaffold_script: scaffold.sh

@@ -6,6 +6,7 @@ import { COMMON, FIELDS, FINAL_VERDICTS, KINDS, SEVERITIES, STANDARDS_FILES, VER
 import { main as worktree } from "../scripts/review-worktree.mjs";
 import { main as verify } from "../scripts/verify.mjs";
 import { ConfigError } from "../scripts/lib/files.mjs";
+import { listSkills } from "../scripts/lib/skills.mjs";
 import { git, repoRoot, runNode, tempDir, write } from "./helpers.mjs";
 
 const script = path.join(repoRoot, "scripts", "review-findings.mjs");
@@ -290,7 +291,7 @@ test("the reviewer and verifier prompts name every field and value the validator
 	const reviewer = read("agents/reviewer.md");
 	const verifier = read("agents/finding-verifier.md");
 	for (const text of [reviewer, verifier]) assert.ok(text.includes("`spec`") && text.includes("commit-message"), "both prompts describe spec findings");
-	const skill = read("skills/sample-review/SKILL.md");
+	const skill = read("skills/core/sample-review/SKILL.md");
 	for (const k of [...COMMON, ...FIELDS.candidate]) assert.ok(reviewer.includes(`\`${k}\``), `agents/reviewer.md does not mention \`${k}\``);
 	assert.ok(reviewer.includes("`candidate`"));
 	for (const src of ["guard:<rule-id>", "api-map", "verify-evidence", "rules.md:<line>", "standards:<file>:<line>", "correctness", "`spec`"]) assert.ok(reviewer.includes(src), `reviewer.md does not mention ${src}`);
@@ -306,7 +307,7 @@ test("every flag the skills and agents pass to a script is in that script's usag
 	const scripts = ["review-findings", "review-worktree", "sample-commits", "verify"];
 	const usage = Object.fromEntries(scripts.map((s) => [s, runNode(path.join(repoRoot, "scripts", `${s}.mjs`), ["--help"]).stdout]));
 	const docs = [
-		...fs.readdirSync(path.join(repoRoot, "skills")).map((d) => `skills/${d}/SKILL.md`),
+		...listSkills(repoRoot).map((s) => `${s.rel}/SKILL.md`),
 		...fs.readdirSync(path.join(repoRoot, "agents")).map((f) => `agents/${f}`),
 	].filter((rel) => fs.existsSync(path.join(repoRoot, rel)));
 	let seen = 0;

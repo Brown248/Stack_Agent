@@ -90,3 +90,8 @@ test("the CI template checks the feature map only when the project has one", () 
 	const text = fs.readFileSync(path.join(repoRoot, "templates/ci/stack-agent.yml"), "utf8");
 	assert.match(text, /if: hashFiles\('\.stack-agent\/feature-map\.md'\) != ''\n\s+run: node \.stack-agent\/bin\/feature-map\.mjs/);
 });
+
+test("a Where place with a comma inside parentheses is one place", () => {
+	const rows = parseFeatureMap("| Feature | Where | How a user reaches it | Check |\n| --- | --- | --- | --- |\n| F | src/z.js#a(x, y), b.js | menu | c |\n");
+	assert.deepEqual(rows[0].where, ["src/z.js#a(x, y)", "b.js"]);
+});

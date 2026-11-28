@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [],
+  "fingerprints": [
+    {
+      "hash": "sha256:fb1b4a11095bbe7676c8008582e77f4ed7889653b22ed5805021d8f358d4d304",
+      "rule_id": "EA2",
+      "file": "SKILL.md",
+      "reason": "false positive (2026-11-27): the match is \"Do not install it without asking\", a rule against installing an audit tool unasked; the skill asks before changing the manifest or lockfile and never commits"
+    }
+  ]
+}

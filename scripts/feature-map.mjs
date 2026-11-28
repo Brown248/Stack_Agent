@@ -48,7 +48,23 @@ function cells(line) {
 	if (t.endsWith("|") && !t.endsWith("\\|")) out.pop();
 	return out.map(unquote);
 }
-const list = (cell) => cell.split(",").map(unquote).filter((s) => s && s !== "-");
+// split on commas that are outside parentheses: `a.js#f(x, y), b.js` is two places
+export function splitOutside(cell) {
+	const parts = [];
+	let depth = 0;
+	let cur = "";
+	for (const ch of cell) {
+		if (ch === "(") depth++;
+		else if (ch === ")") depth = Math.max(0, depth - 1);
+		if (ch === "," && depth === 0) {
+			parts.push(cur);
+			cur = "";
+		} else cur += ch;
+	}
+	parts.push(cur);
+	return parts;
+}
+const list = (cell) => splitOutside(cell).map(unquote).filter((s) => s && s !== "-");
 const norm = (s) => s.normalize("NFC").replace(/\s+/g, " ").trim();
 const key = (s) => norm(s).toLowerCase();
 

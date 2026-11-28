@@ -8,6 +8,7 @@ This repo is a Claude Code plugin and a template others fork. Read `README.md` f
 - Run `claude plugin validate . --strict` after touching `.claude-plugin/`, `skills/`, `agents/`, or `hooks/`.
 - `examples/sample-backend` (Node API) and `examples/sample-cli` (Python CLI) are fixtures for tests and evals. The legacy `module-boundary` violation in `examples/sample-backend/src/modules/reports/controller.js` is the ratchet demo. Do not fix it.
 - Docs come in English (`README.md`, `docs/*.md`) and Thai (`README.th.md`, `docs/th/*.md`). Change both together.
-- After editing a skill, rerun its eval case (see `skills/run-evals/SKILL.md`).
-- Most of the skills in `skills/` are derived from mattpocock/skills (MIT; `THIRD_PARTY_NOTICES.md` lists them and says how far each has moved from upstream). They are ours to edit: keep the MIT notice, and move a skill from *edited* to *rewritten* in that file when its text is new. A newer upstream is read for ideas and carried over by hand. To use this repo's skills while working on it, start Claude Code with `claude --plugin-dir .`.
+- After editing a skill, rerun its eval case (see `skills/core/run-evals/SKILL.md`).
+- Skills live in library folders, `skills/<library>/<name>/SKILL.md`. The libraries, and which ones ship, are in `scripts/lib/skills.mjs`. A skill in a shipped library is also listed in `.claude-plugin/plugin.json` and in its library's `README.md` and `README.th.md`. Any agent must be able to start any skill: never set `disable-model-invocation: true`; a skill that changes the machine starts its description with "Use only when the user asks".
+- Every skill is Stack Agent's own text. Ideas may come from other projects (record the source in `docs/design-notes.md`), but never copy their text or code into `skills/`; write it new. To use this repo's skills while working on it, start Claude Code with `claude --plugin-dir .`.
 - Do not commit, push, or merge unless asked.

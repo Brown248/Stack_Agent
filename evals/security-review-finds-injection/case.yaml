@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: security-review-finds-injection
+description: "A request to check the last commit for security problems should start the security-review skill and report the SQL injection the commit adds (GET /items/search puts the q query parameter into the SQL text) with a fix direction, without changing any code. Needs Bash (git), so run it with --allow-tools Bash, as the evals workflow does. Not run on the machine it was written on."
+tags: [skills, security-review]
+context:
+  scaffold_script: scaffold.sh

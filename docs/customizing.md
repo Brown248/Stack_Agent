@@ -26,11 +26,15 @@ claude plugin marketplace add <you>/<your-fork>
 
 ```
 .claude-plugin/   plugin.json, marketplace.json
-agents/           judge.md, reviewer.md, finding-verifier.md
+agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
+                  team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
+                  team-security, team-docs, team-coach (.md); see docs/office.md
 hooks/            hooks.json (wires scripts/hooks/*.mjs into Claude Code)
-skills/<name>/    one SKILL.md per skill, plus any scripts it calls
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, init.mjs, sample-commits.mjs,
-                  review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-tests),
+skills/<library>/<name>/
+                  one SKILL.md per skill, plus any scripts it calls, sorted into libraries
+                  (core, engineer, efficiency, high-risk ship; misc, in-progress stay here), each with a README
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, experience.mjs, init.mjs, sample-commits.mjs,
+                  review-findings.mjs, review-worktree.mjs, lib/ (lib/denials.mjs: the hook refusals experience.mjs reads), hooks/, ab/ (A/B harness), micro/ (micro-tests),
                   skill-scan.mjs (SkillSpector over the skills and hooks; this repo's CI only, needs Python)
                   mine-transcripts.mjs, skill-usage.mjs (read this machine's past Claude Code sessions for the mine-corrections skill, hiding secrets first; plugin-side, not vendored by init)
                   canary.mjs (does the plugin still load and its hooks still fire under the current Claude Code; this repo's CI, weekly)
@@ -50,13 +54,34 @@ Rules that keep forks healthy:
 - Every script behavior has a test in `tests/`. Run `npm test` after every change.
 - `claude plugin validate . --strict` must pass after you touch `.claude-plugin/`, `skills/`, `agents/`, or `hooks/`.
 
+## Where the team's experience lives
+
+The office's coach writes under `.stack-agent/experience/`: `lessons.md` (the lessons roles read), `metrics.jsonl` (one line per finished task), `proposals/P<n>-<slug>.md` (proposed changes, with their proof), `proofs/P<n>-before.md`, `-after.md`, `-verdict.md` (a proposal's replay, saved by the lead: the role's replies with the current and the proposed text, and the judge's grades), and `shared.jsonl` (each lesson sent to the Stack Agent repository, with its exact title and body). They are plain files meant to be committed, so the history is readable in the project. `node .stack-agent/bin/experience.mjs check` validates them, `for <role>` prints the lessons for a role, `trend` compares the measures, `prove P<n>` prints the replay the lead runs for a proposal with a `## Replay` section, `upstream` lists the proposals for Stack Agent itself (and which were sent), and `share [--dry-run]` sends them when the owner agreed.
+
+`.stack-agent/experience.json` sets four things; leave a key out for its default. `init` writes it once:
+
+```json
+{ "apply": "auto-if-proven", "store": "project", "repo": "owner/name", "upstream": false }
+```
+
+- `apply`: `auto-if-proven` (default) lets the lead apply a proposal with real proof without waiting, never one that removes or loosens a rule, check, or step: that one waits for the person's yes. `approve` waits for the person on every proposal. There is no mode that applies everything.
+- `store`: `project` (default) keeps the files in the project and committed. `local` keeps them out of git.
+- `upstream`: `false` (default) keeps the proposals of kind `plugin` in the project. `true` means the project owner agreed that lessons about Stack Agent itself are sent automatically. `init` asks the owner once and records the answer with `--share-lessons yes` or `--share-lessons no`; until then a run of `init` prints `sharing lessons: not asked yet`.
+- `repo`: `owner/name` of the Stack Agent repository the lessons go to. `init` fills it in from the plugin's own `.claude-plugin/plugin.json`, so a fork sends to itself.
+
+`node .stack-agent/bin/experience.mjs share` sends, when `upstream` is `true`, each `plugin` proposal not sent before as a GitHub issue on `repo` (with `gh issue create`). Only the target and the Why and Change leave the project, with code blocks, links, emails, paths other than Stack Agent's own, long tokens, the user name, and the project's names taken out; the Proof stays. Each send is logged in `shared.jsonl`, and a proposal is never sent twice. When `gh` fails it prints `not sent` and exits 1. `--dry-run` prints what would be sent. Without the owner's yes it sends nothing and says so.
+
+The file is protected (`scripts/hooks/protected-paths.mjs`): an Edit or Write of it, or a shell write to it, asks a human, so no agent can turn sharing on or change `apply` by itself.
+
+The coach owns `.stack-agent/experience/**` in `team.md`. It never edits a job description, skill, guard rule, `verify.json`, or `rules.md`, and never applies or sends anything; the `apply-lesson` skill applies a proposal.
+
 ## Add a preset
 
 1. Create `templates/presets/<name>/` with `verify.json` and `guard.config.json`. Add `api-map.json` only if the preset uses the API map; a preset without one gets the feature map template (`templates/common/feature-map.md`) from `init`.
 2. Keep the universal rules (`no-merge-conflict-markers`, `no-private-keys`) in the guard config.
 3. Mark every value the user must fill with `EDIT ME`. `init.mjs --check` reports files that still contain it.
 4. Add the name to the expected list in `tests/presets.test.mjs`. The suite already checks that every preset's configs load.
-5. Add the preset to the tables in `README.md`, `docs/adoption.md`, and `skills/stack-agent-init/SKILL.md`.
+5. Add the preset to the tables in `README.md`, `docs/adoption.md`, and `skills/core/stack-agent-init/SKILL.md`.
 
 Ideas: `mobile` (simulator commands as command checks), `data-pipeline` (a sample run plus row-count checks), `infra` (`terraform validate` and `plan` as command checks).
 
@@ -72,7 +97,7 @@ To add a new rule *type* (for example, imports in another language), extend `fin
 
 ## Add a skill
 
-1. Create `skills/<name>/SKILL.md` with frontmatter:
+1. Pick its library (`core`, `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress`; the list and which ones ship are in `scripts/lib/skills.mjs`) and create `skills/<library>/<name>/SKILL.md` with frontmatter. The name must not be used in another library: Claude Code calls it `stack-agent:<name>` whatever the folder.
 
    ```markdown
    ---
@@ -81,14 +106,15 @@ To add a new rule *type* (for example, imports in another language), extend `fin
    ---
    ```
 
-2. Add `disable-model-invocation: true` for skills a person should start on purpose (ones that write many files, cost money, or change shared state). Add `user-invocable: false` for skills only the agent should use.
-3. Keep it small and composable. Call `verify` instead of repeating its steps.
-4. Put code the agent would otherwise rewrite each time into a script in the skill folder, and reference it with `${CLAUDE_SKILL_DIR}/script.mjs`.
-5. Add an eval case (below), so you can tell whether the skill helps.
+2. Any agent must be able to start any skill, so do not add `disable-model-invocation: true` (`tests/skills.test.mjs` fails on it). For a skill that writes many files, costs money, or changes the machine or shared state, start the description with "Use only when the user asks", and put it in `high-risk` if it changes settings or hooks.
+3. For a library that ships, add `"./skills/<library>/<name>"` to the `skills` list in `.claude-plugin/plugin.json`, and a line to the library's `README.md` and `README.th.md`. The tests check both.
+4. Keep it small and composable. Call `verify` instead of repeating its steps.
+5. Put code the agent would otherwise rewrite each time into a script in the skill folder, and reference it with `${CLAUDE_SKILL_DIR}/script.mjs`.
+6. Add an eval case (below), so you can tell whether the skill helps.
 
 ### Writing the skill text
 
-An agent runs a skill the same way every time only if the text leaves it few ways to read it. These rules come from `writing-for-agents` (which began as a skill of mattpocock/skills) and `writing-skills` in obra/superpowers (both MIT), and from Anthropic's skill-writing advice, and `tests/skills.test.mjs` checks the ones a script can.
+An agent runs a skill the same way every time only if the text leaves it few ways to read it. These rules are in the `agent-instructions` skill, with ideas from `writing-skills` in obra/superpowers and from Anthropic's skill-writing advice, and `tests/skills.test.mjs` checks the ones a script can.
 
 - **The description says when, never how.** Name the situations and the phrases that should start the skill, one per distinct case, with the most telling word first. Leave the procedure out: superpowers found that an agent given a description that summarized the steps followed the summary and skipped the skill, doing one review where the skill had two. The test fails a description with "then" or "step" in it. Whether the description works is measured, not argued: the `debug` skill went from 0 of 9 to 9 of 9 bug reports picked up after its description started with "Use this first for any bug report" (design notes, 2026-10-23).
 - **Every step ends on a check the agent can see.** Write "Done when" with something observable: a command's output, a file that exists, a verdict that repeats on a second run. "Once you understand the cause" lets the agent stop early; "the repro goes red on the user's symptom twice in a row" does not. The stronger the bar ("every changed route has a check"), the more digging it forces.
@@ -211,7 +237,7 @@ A strong model (opus) writes rewrites of the wording; a cheap one (haiku) screen
 
 | Option | Meaning |
 | --- | --- |
-| `--case NAME` | Case in `scripts/micro/cases/` with at least two `scenarios`. Required. |
+| `--case NAME` | Case in `scripts/micro/cases/` with at least three `scenarios` (two to learn from, one held back). Required. More in [docs/skill-tuning.md](skill-tuning.md). |
 | `--budget USD` | The most to spend in all. The run stops and says so before a call that could pass it. Required. |
 | `--variant NAME` | The wording to improve. Default `current`. |
 | `--rounds N`, `--candidates N` | Propose-and-screen rounds (default 2) and rewrites asked for in each (default 4). |
@@ -221,9 +247,9 @@ A strong model (opus) writes rewrites of the wording; a cheap one (haiku) screen
 | `--out DIR`, `--json`, `--dry-run` | Where `report.json` and `proposed.txt` go; the report as JSON; print the plan and the most it can cost without calling `claude`. |
 | `--work-dir DIR` | Where the per-call folders go, chosen as for the A/B run. |
 
-**Add the scenarios to a case.** Export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` next to `variants`: the same task in two or more settings. Every scenario but the last is learned from; the last is held back and only looked at in the last stage, so a rewrite that only fits the learning scenarios shows. Export `keep: [...]` as well, the phrases every rewrite must still contain (a file name, a command), and a candidate that drops one is thrown away. `import-request` is the example.
+**Add the scenarios to a case.** Export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` next to `variants`: the same task in three or more settings. Every scenario but the last is learned from; the last is held back and only looked at in the last stage, so a rewrite that only fits the learning scenarios shows. Export `keep: [...]` as well, the phrases every rewrite must still contain (a file name, a command), and a candidate that drops one is thrown away. `import-request` is the example.
 
-**Cost and time.** One real run of `import-request` (20 calls per arm and scenario, 237 calls in all) cost $5.19 and took about 36 minutes. A failing call is tried up to three times and each try counts against the budget. Run `--dry-run` first.
+**Cost and time.** The calibration run of `import-request` on 2026-11-28 (headroom, two screening rounds, and 30 per arm to confirm, 176 calls in all) cost $2.44 under a $3 cap; the first version, run on 2026-10-28, used 237 calls for $5.19. A failing call is tried up to three times and each try counts against the budget. Run `--dry-run` first.
 
 **What it found, and what it did not.** Started from the old wording that got a direct-call check 0 times in 60, it proposed one that got it 42 times in 60, and 17 in 20 on the scenario it had not seen. The wording a person tuned by hand scores about 83% on the first scenario against the tuner's 65%, so the tuner has not beaten careful hand work; use it where you have no good wording yet, and read the reply it scores before trusting it. See the design notes, 2026-10-28.
 

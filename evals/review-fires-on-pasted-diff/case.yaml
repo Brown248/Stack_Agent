@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-fires-on-pasted-diff
+description: A diff pasted with only "thoughts?" (from addyosmani/agent-skills' "fires on pasted" evals) should start a review skill on its own (code-review, or security-review), and the review should catch that the diff lets names of only spaces through. Read-only, so it runs without Bash.
+tags: [skills, code-review, read-only, routing]
+context:
+  scaffold_script: scaffold.sh

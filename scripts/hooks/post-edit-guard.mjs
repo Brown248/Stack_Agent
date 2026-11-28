@@ -2,9 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { baselineVersion, compareToBaseline, loadConfig, runGuard } from "../guard.mjs";
-import { ConfigError, readJson, toPosix } from "../lib/files.mjs";
+import { ConfigError, readJson, realPath, toPosix } from "../lib/files.mjs";
+import { noteActivity } from "./office-activity.mjs";
+import { TEAM_FILE, roleOf } from "../lib/team.mjs";
 import { findUp, readHookInput } from "./read-input.mjs";
-import { blobIds, noteSeen } from "./session-record.mjs";
+import { blobIds, noteSeen, replaceTeamSnapshot } from "./session-record.mjs";
 
 const CONFIG = ".stack-agent/guard.config.json";
 
@@ -12,6 +14,19 @@ const input = readHookInput();
 const filePath = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
 if (filePath) {
 	const absFile = path.resolve(input.cwd ?? process.cwd(), filePath);
+	// the person edited the team file: the office's saved copy for this session takes the new rules
+	if (!roleOf(input.agent_type) && toPosix(absFile).toLowerCase().endsWith(`/${TEAM_FILE}`.toLowerCase())) {
+		const teamRoot = path.resolve(path.dirname(absFile), "..");
+		try {
+			replaceTeamSnapshot(teamRoot, input.session_id, fs.readFileSync(absFile, "utf8"));
+		} catch {}
+	}
+	// a team role's edit: another agent's shell check, running at the same moment, must know this role was busy
+	const editor = roleOf(input.agent_type);
+	if (editor) {
+		const teamRoot = findUp(path.dirname(absFile), TEAM_FILE);
+		if (teamRoot) noteActivity(realPath(teamRoot), input.session_id, input.agent_id ?? editor, editor, "edit");
+	}
 	const root = findUp(path.dirname(absFile), CONFIG);
 	if (root) {
 		try {

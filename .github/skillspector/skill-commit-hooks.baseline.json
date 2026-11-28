@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "scanner_version": "2.12.0",
+  "rules": [
+    {
+      "id": "RP1",
+      "path": "*SKILL.md",
+      "reason": "accepted risk (2026-10-31): the skill installs husky and lint-staged with npx, which downloads packages and sets core.hooksPath; its description begins \"Use only when the user asks\", so the model starts it only on a request (re-reviewed 2026-11-27)"
+    }
+  ],
+  "fingerprints": []
+}

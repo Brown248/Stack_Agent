@@ -8,6 +8,8 @@ export const PROTECTED = [
 	{ re: /(^|[\\/])\.stack-agent[\\/]guard\.config\.json$/, what: "the guard rules" },
 	{ re: /(^|[\\/])\.stack-agent[\\/]guard-baseline\.json$/, what: "the guard baseline" },
 	{ re: /(^|[\\/])\.stack-agent[\\/]bin[\\/]/, what: "the vendored Stack Agent tools" },
+	// what the team may change and send by itself; the owner's answer about sharing must not be turned on by an agent
+	{ re: /(^|[\\/])\.stack-agent[\\/]experience\.json$/, what: "the team's learning settings" },
 	// stack-agent-<folder>.yml is the workflow init writes for a project in a subfolder of a monorepo
 	{ re: /(^|[\\/])\.github[\\/]workflows[\\/]stack-agent(-[\w.-]+)?\.ya?ml$/, what: "the Stack Agent CI workflow" },
 	{ re: /(^|[\\/])\.stack-agent[\\/]evidence[\\/]latest\.json$/, what: "the verify evidence", evidence: true },

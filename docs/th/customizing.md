@@ -26,11 +26,15 @@ claude plugin marketplace add <you>/<your-fork>
 
 ```
 .claude-plugin/   plugin.json, marketplace.json
-agents/           judge.md, reviewer.md, finding-verifier.md
+agents/           judge.md, reviewer.md, finding-verifier.md, and the office team (each with a job description): team-lead, team-architect,
+                  team-builder, team-backend, team-frontend, team-database, team-devops, team-tester,
+                  team-security, team-docs, team-coach (.md); see docs/office.md
 hooks/            hooks.json (ผูก scripts/hooks/*.mjs เข้ากับ Claude Code)
-skills/<name>/    SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้
-scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, init.mjs, sample-commits.mjs,
-                  review-findings.mjs, review-worktree.mjs, lib/, hooks/, ab/ (A/B harness), micro/ (micro-test),
+skills/<library>/<name>/
+                  SKILL.md หนึ่งไฟล์ต่อ skill และ script ที่ skill เรียกใช้ แบ่งเป็นห้องสมุด
+                  (core, engineer, efficiency, high-risk ติดไปกับ plugin ส่วน misc, in-progress อยู่ใน repo เท่านั้น) แต่ละห้องมี README
+scripts/          guard.mjs, verify.mjs, api-map.mjs, feature-map.mjs, flow-map.mjs, office.mjs, experience.mjs, init.mjs, sample-commits.mjs,
+                  review-findings.mjs, review-worktree.mjs, lib/ (lib/denials.mjs: การที่ hook ปฏิเสธ ที่ experience.mjs อ่าน), hooks/, ab/ (A/B harness), micro/ (micro-test),
                   skill-scan.mjs (SkillSpector สแกน skill และ hook ใช้เฉพาะใน CI ของ repo นี้ ต้องมี Python)
                   mine-transcripts.mjs, skill-usage.mjs (อ่าน session เก่าของ Claude Code บนเครื่องนี้ให้ skill mine-corrections ซ่อนรหัสลับก่อน ฝั่ง plugin ไม่ถูก vendor โดย init)
                   canary.mjs (ตรวจว่าปลั๊กอินยังโหลดและ hook ยังทำงานภายใต้ Claude Code รุ่นปัจจุบันไหม ใช้ใน CI ของ repo นี้ ทุกสัปดาห์)
@@ -50,13 +54,34 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
 - ทุกพฤติกรรมของ script มีเทสใน `tests/` ให้รัน `npm test` ทุกครั้งที่แก้
 - `claude plugin validate . --strict` ต้องผ่านหลังแก้ `.claude-plugin/`, `skills/`, `agents/` หรือ `hooks/`
 
+## ประสบการณ์ของทีมอยู่ที่ไหน
+
+โค้ชของออฟฟิศเขียนลง `.stack-agent/experience/`: `lessons.md` (บทเรียนที่ตำแหน่งต่างๆ อ่าน), `metrics.jsonl` (หนึ่งบรรทัดต่อหนึ่งงานที่จบ) `proposals/P<n>-<slug>.md` (การเปลี่ยนที่เสนอ พร้อมหลักฐาน) `proofs/P<n>-before.md`, `-after.md`, `-verdict.md` (ผลลองซ้ำของข้อเสนอที่ lead เก็บไว้ คือคำตอบของตำแหน่งแบบคำสั่งเดิมกับแบบข้อความใหม่ และผลตัดสินของกรรมการ) และ `shared.jsonl` (บทเรียนที่ส่งไป repo ของ Stack Agent แล้ว พร้อมหัวข้อและเนื้อหาที่ส่งจริง) เป็นไฟล์ธรรมดาที่ควร commit ไปกับโปรเจค ประวัติจึงอ่านได้ในโปรเจค `node .stack-agent/bin/experience.mjs check` ตรวจไฟล์ `for <ตำแหน่ง>` พิมพ์บทเรียนของตำแหน่งนั้น `trend` เทียบตัวเลข `prove P<n>` พิมพ์วิธีลองซ้ำที่ lead ต้องรันสำหรับข้อเสนอที่มีหัวข้อ `## Replay` `upstream` แสดงข้อเสนอสำหรับ Stack Agent เอง (และอันไหนส่งแล้ว) และ `share [--dry-run]` ส่งข้อเสนอพวกนั้นเมื่อเจ้าของตกลงแล้ว
+
+`.stack-agent/experience.json` ตั้งได้สี่อย่าง ไม่ใส่ key ไหนก็ใช้ค่าเริ่มต้น `init` เขียนไฟล์นี้ให้ครั้งเดียว:
+
+```json
+{ "apply": "auto-if-proven", "store": "project", "repo": "owner/name", "upstream": false }
+```
+
+- `apply`: `auto-if-proven` (ค่าเริ่มต้น) ให้ lead ใช้ข้อเสนอที่มีหลักฐานจริงได้เลยโดยไม่รอ ยกเว้นข้อเสนอที่ตัดหรือผ่อนกฎ check หรือขั้นตอน อันนั้นรอคนตอบตกลง `approve` รอคนทุกข้อเสนอ ไม่มีโหมดที่ใช้ทุกอย่าง
+- `store`: `project` (ค่าเริ่มต้น) เก็บไฟล์ในโปรเจคและ commit `local` เก็บนอก git
+- `upstream`: `false` (ค่าเริ่มต้น) ข้อเสนอชนิด `plugin` อยู่ในโปรเจค `true` แปลว่าเจ้าของโปรเจคตกลงให้ส่งบทเรียนเกี่ยวกับ Stack Agent เองไปอัตโนมัติ `init` ถามเจ้าของครั้งเดียว แล้วจดคำตอบด้วย `--share-lessons yes` หรือ `--share-lessons no` ก่อนได้คำตอบ `init` จะพิมพ์ `sharing lessons: not asked yet`
+- `repo`: `owner/name` ของ repo Stack Agent ที่บทเรียนจะไป `init` ใส่ให้จาก `.claude-plugin/plugin.json` ของ plugin เอง fork ก็เลยส่งหาตัวเอง
+
+`node .stack-agent/bin/experience.mjs share` ทำงานเมื่อ `upstream` เป็น `true` มันส่งข้อเสนอ `plugin` ที่ยังไม่เคยส่ง เป็น GitHub issue ไปที่ `repo` (ด้วย `gh issue create`) สิ่งที่ออกจากโปรเจคมีแค่ target กับ Why และ Change ที่ตัด code block ลิงก์ อีเมล path ที่ไม่ใช่ของ Stack Agent token ยาวๆ ชื่อผู้ใช้ และชื่อโปรเจคออกแล้ว ส่วน Proof อยู่ในโปรเจค ทุกครั้งที่ส่งจะจดไว้ใน `shared.jsonl` และไม่ส่งซ้ำ ถ้า `gh` พังจะพิมพ์ `not sent` และจบด้วย exit 1 `--dry-run` พิมพ์ว่าจะส่งอะไร ถ้าเจ้าของยังไม่ตกลงจะไม่ส่งอะไรและบอกตามนั้น
+
+ไฟล์นี้ถูกกันไว้ (`scripts/hooks/protected-paths.mjs`) การ Edit หรือ Write หรือเขียนผ่าน shell ต้องให้คนกดอนุญาต agent จึงเปิดการส่งหรือเปลี่ยน `apply` เองไม่ได้
+
+โค้ชเป็นเจ้าของ `.stack-agent/experience/**` ใน `team.md` ไม่แก้ JD, skill, กฎ guard, `verify.json` หรือ `rules.md` เอง และไม่ใช้หรือส่งอะไรเอง skill `apply-lesson` เป็นตัวใช้ข้อเสนอ
+
 ## เพิ่ม preset
 
 1. สร้าง `templates/presets/<name>/` ที่มี `verify.json` และ `guard.config.json` ใส่ `api-map.json` เฉพาะ preset ที่ใช้แผนที่ API ส่วน preset ที่ไม่มีจะได้ template ของ feature map (`templates/common/feature-map.md`) จาก `init`
 2. เก็บกฎสากล (`no-merge-conflict-markers`, `no-private-keys`) ไว้ใน config ของ guard
 3. ใส่ `EDIT ME` ในทุกค่าที่ผู้ใช้ต้องกรอก `init.mjs --check` จะรายงานไฟล์ที่ยังมีคำนี้
 4. เพิ่มชื่อ preset ในรายการที่คาดไว้ใน `tests/presets.test.mjs` ชุดเทสจะตรวจเองว่า config ของทุก preset โหลดได้
-5. เพิ่ม preset ในตารางของ `README.md`, `docs/adoption.md` และ `skills/stack-agent-init/SKILL.md`
+5. เพิ่ม preset ในตารางของ `README.md`, `docs/adoption.md` และ `skills/core/stack-agent-init/SKILL.md`
 
 ไอเดียที่น่าทำ: `mobile` (คำสั่ง simulator เป็น command check), `data-pipeline` (รันตัวอย่างแล้วเช็กจำนวนแถว), `infra` (`terraform validate` และ `plan` เป็น command check)
 
@@ -72,7 +97,7 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
 
 ## เพิ่ม skill
 
-1. สร้าง `skills/<name>/SKILL.md` พร้อม frontmatter:
+1. เลือกห้องสมุด (`core`, `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress` รายชื่อและห้องที่ติดไปกับ plugin อยู่ใน `scripts/lib/skills.mjs`) แล้วสร้าง `skills/<library>/<name>/SKILL.md` พร้อม frontmatter ชื่อต้องไม่ซ้ำกับห้องอื่น เพราะ Claude Code เรียกว่า `stack-agent:<name>` ไม่ว่าอยู่โฟลเดอร์ไหน
 
    ```markdown
    ---
@@ -81,14 +106,15 @@ tests/            ชุดเทส node:test สำหรับทุก scrip
    ---
    ```
 
-2. ใส่ `disable-model-invocation: true` สำหรับ skill ที่คนควรสั่งเอง (เขียนไฟล์หลายจุด ใช้เงิน หรือเปลี่ยนสิ่งที่ใช้ร่วมกัน) และใส่ `user-invocable: false` สำหรับ skill ที่ให้ agent ใช้เองเท่านั้น
-3. ทำให้เล็กและต่อกันได้ เช่นเรียก `verify` แทนการเขียนขั้นตอนซ้ำ
-4. โค้ดที่ agent ต้องเขียนซ้ำทุกครั้ง ให้เก็บเป็น script ในโฟลเดอร์ของ skill แล้วอ้างด้วย `${CLAUDE_SKILL_DIR}/script.mjs`
-5. เพิ่ม eval case (ด้านล่าง) เพื่อวัดว่า skill ช่วยจริงไหม
+2. agent ทุกตัวต้องเรียก skill ทุกตัวเองได้ ห้ามใส่ `disable-model-invocation: true` (`tests/skills.test.mjs` จะ fail) skill ที่เขียนไฟล์หลายจุด ใช้เงิน หรือแก้เครื่องหรือสิ่งที่ใช้ร่วมกัน ให้ขึ้นต้น description ว่า "Use only when the user asks" และถ้าแก้ settings หรือ hook ให้ไว้ในห้อง `high-risk`
+3. ถ้าห้องสมุดนั้นติดไปกับ plugin ให้เพิ่ม `"./skills/<library>/<name>"` ในรายการ `skills` ของ `.claude-plugin/plugin.json` และเพิ่มบรรทัดใน `README.md` กับ `README.th.md` ของห้องนั้น เทสตรวจทั้งสองอย่าง
+4. ทำให้เล็กและต่อกันได้ เช่นเรียก `verify` แทนการเขียนขั้นตอนซ้ำ
+5. โค้ดที่ agent ต้องเขียนซ้ำทุกครั้ง ให้เก็บเป็น script ในโฟลเดอร์ของ skill แล้วอ้างด้วย `${CLAUDE_SKILL_DIR}/script.mjs`
+6. เพิ่ม eval case (ด้านล่าง) เพื่อวัดว่า skill ช่วยจริงไหม
 
 ### เขียนเนื้อหา skill
 
-agent จะทำตาม skill แบบเดิมทุกครั้งก็ต่อเมื่อข้อความเปิดช่องให้ตีความได้น้อย กฎเหล่านี้มาจาก `writing-for-agents` (เริ่มจาก skill ของ mattpocock/skills) และ `writing-skills` ของ obra/superpowers (MIT ทั้งคู่) กับคำแนะนำการเขียน skill ของ Anthropic ข้อที่ script ตรวจได้ `tests/skills.test.mjs` ตรวจให้แล้ว
+agent จะทำตาม skill แบบเดิมทุกครั้งก็ต่อเมื่อข้อความเปิดช่องให้ตีความได้น้อย กฎเหล่านี้อยู่ใน skill `agent-instructions` โดยมีไอเดียจาก `writing-skills` ของ obra/superpowers และคำแนะนำการเขียน skill ของ Anthropic ข้อที่ script ตรวจได้ `tests/skills.test.mjs` ตรวจให้แล้ว
 
 - **description บอกว่าใช้เมื่อไร ไม่บอกว่าทำอย่างไร** ระบุสถานการณ์และคำที่ควรเปิด skill กรณีละหนึ่งอย่าง โดยเอาคำที่ชัดที่สุดขึ้นก่อน และไม่ต้องใส่ขั้นตอน superpowers พบว่า agent ที่ได้ description ซึ่งสรุปขั้นตอนไว้จะทำตามบทสรุปแล้วข้าม skill ไป เช่นรีวิวแค่รอบเดียวทั้งที่ skill กำหนดสองรอบ เทสจะ fail ถ้า description มีคำว่า "then" หรือ "step" ส่วน description ใช้ได้ผลหรือไม่ต้องวัด ไม่ใช่เถียงกัน skill `debug` ถูกหยิบใช้จาก bug report เพิ่มจาก 0 ใน 9 เป็น 9 ใน 9 หลังจากเปลี่ยน description ให้ขึ้นต้นด้วย "Use this first for any bug report" (design notes, 2026-10-23)
 - **ทุกขั้นจบด้วยสิ่งที่ agent มองเห็นได้** เขียน "Done when" ให้เป็นสิ่งที่สังเกตได้ เช่น output ของคำสั่ง ไฟล์ที่ต้องมีอยู่ หรือผลที่ออกเหมือนเดิมเมื่อรันซ้ำ คำว่า "เมื่อเข้าใจสาเหตุแล้ว" ทำให้ agent หยุดเร็วเกินไป แต่ "repro แดงตรงอาการที่ผู้ใช้เจอสองรอบติด" ไม่เปิดช่องนั้น ยิ่งเกณฑ์เข้ม (เช่น "ทุก route ที่แก้มี check") agent ก็ยิ่งต้องขุดลึก
@@ -211,7 +237,7 @@ model เก่ง (opus) เขียนถ้อยคำใหม่หลา
 
 | ตัวเลือก | ความหมาย |
 | --- | --- |
-| `--case NAME` | case ใน `scripts/micro/cases/` ที่มี `scenarios` อย่างน้อยสองอัน ต้องใส่ |
+| `--case NAME` | case ใน `scripts/micro/cases/` ที่มี `scenarios` อย่างน้อยสามอัน (สองอันให้เรียนรู้ หนึ่งอันกันไว้) ต้องใส่ ดูเพิ่มที่ [docs/th/skill-tuning.md](skill-tuning.md) |
 | `--budget USD` | เงินที่ใช้ได้สูงสุดทั้งหมด ก่อนการเรียกที่อาจเกิน จะหยุดและบอก ต้องใส่ |
 | `--variant NAME` | ถ้อยคำที่จะปรับ ค่าเริ่มต้น `current` |
 | `--rounds N`, `--candidates N` | จำนวนรอบเสนอแล้วคัด (ค่าเริ่มต้น 2) และจำนวนแบบที่ขอในแต่ละรอบ (ค่าเริ่มต้น 4) |
@@ -221,9 +247,9 @@ model เก่ง (opus) เขียนถ้อยคำใหม่หลา
 | `--out DIR`, `--json`, `--dry-run` | ที่เก็บ `report.json` กับ `proposed.txt` / แสดงรายงานเป็น JSON / แสดงแผนและค่าใช้จ่ายสูงสุดโดยไม่เรียก `claude` |
 | `--work-dir DIR` | ที่เก็บโฟลเดอร์ของแต่ละการเรียก เลือกแบบเดียวกับ A/B |
 
-**เพิ่ม scenario ให้ case** export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` ไว้ข้าง `variants` คืองานเดียวกันในสองสถานการณ์ขึ้นไป ทุกอันยกเว้นอันสุดท้ายใช้เรียนรู้ อันสุดท้ายถูกกันไว้ ดูตอนขั้นสุดท้ายเท่านั้น ถ้อยคำที่เหมาะแต่กับสถานการณ์ที่เรียนมาจึงจะเห็น ให้ export `keep: [...]` ด้วย คือวลีที่ทุกแบบต้องยังมี (ชื่อไฟล์ คำสั่ง) แบบที่ทำวลีหายถูกทิ้ง ตัวอย่างคือ `import-request`
+**เพิ่ม scenario ให้ case** export `scenarios: [{ name, prompt(guidance), score(text) }, ...]` ไว้ข้าง `variants` คืองานเดียวกันในสามสถานการณ์ขึ้นไป ทุกอันยกเว้นอันสุดท้ายใช้เรียนรู้ อันสุดท้ายถูกกันไว้ ดูตอนขั้นสุดท้ายเท่านั้น ถ้อยคำที่เหมาะแต่กับสถานการณ์ที่เรียนมาจึงจะเห็น ให้ export `keep: [...]` ด้วย คือวลีที่ทุกแบบต้องยังมี (ชื่อไฟล์ คำสั่ง) แบบที่ทำวลีหายถูกทิ้ง ตัวอย่างคือ `import-request`
 
-**ค่าใช้จ่ายและเวลา** การรัน `import-request` จริงหนึ่งครั้ง (20 ครั้งต่อแขนและสถานการณ์ รวม 237 การเรียก) เสีย 5.19 ดอลลาร์ ใช้เวลาราว 36 นาที การเรียกที่พลาดจะลองใหม่สูงสุดสามครั้ง และทุกครั้งนับเข้างบ ลองรัน `--dry-run` ก่อน
+**ค่าใช้จ่ายและเวลา** การรันเทียบมาตรฐาน `import-request` วันที่ 28 พ.ย. 2026 (เช็ก headroom คัดกรองสองรอบ และยืนยันแขนละ 30 ครั้ง รวม 176 การเรียก) เสีย 2.44 ดอลลาร์ ใต้เพดาน 3 ดอลลาร์ ส่วนรุ่นแรกที่รันวันที่ 28 ต.ค. ใช้ 237 การเรียก เสีย 5.19 ดอลลาร์ การเรียกที่พลาดจะลองใหม่สูงสุดสามครั้ง และทุกครั้งนับเข้างบ ลองรัน `--dry-run` ก่อน
 
 **เจออะไร และอะไรที่ยังไม่เจอ** เริ่มจากถ้อยคำเก่าที่ทำให้ agent เพิ่ม check เรียกฟังก์ชันตรงๆ ได้ 0 ครั้งจาก 60 มันเสนอถ้อยคำที่ได้ 42 ครั้งจาก 60 และ 17 จาก 20 ในสถานการณ์ที่ไม่เคยเห็น แต่ถ้อยคำที่คนปรับมือได้ราว 83% ในสถานการณ์แรก ขณะที่ของเครื่องได้ 65% เครื่องจึงยังไม่ชนะงานมือที่ตั้งใจทำ ใช้เมื่อยังไม่มีถ้อยคำที่ดี และอ่านคำตอบที่มันให้คะแนนก่อนเชื่อ ดูบันทึกการออกแบบ 2026-10-28
 

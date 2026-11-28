@@ -55,6 +55,7 @@ export const MESSAGES = {
 		"what.the guard rules": "the guard rules",
 		"what.the guard baseline": "the guard baseline",
 		"what.the vendored Stack Agent tools": "the vendored Stack Agent tools",
+		"what.the team's learning settings": "the team's learning settings",
 		"what.the Stack Agent CI workflow": "the Stack Agent CI workflow",
 		"what.the verify evidence": "the verify evidence",
 		"what.the verify skip record": "the verify skip record",
@@ -107,6 +108,7 @@ export const MESSAGES = {
 		"what.the guard rules": "กฎของ guard",
 		"what.the guard baseline": "baseline ของ guard",
 		"what.the vendored Stack Agent tools": "เครื่องมือ Stack Agent ที่ copy ไว้ในโปรเจค",
+		"what.the team's learning settings": "ค่าการเรียนรู้ของทีม (แก้อะไรเองได้ และส่งอะไรออกไปได้)",
 		"what.the Stack Agent CI workflow": "workflow CI ของ Stack Agent",
 		"what.the verify evidence": "หลักฐานของ verify",
 		"what.the verify skip record": "บันทึกการข้าม verify",
@@ -170,6 +172,8 @@ export const makeVerdict = (decision, key, params = {}) => ({ decision, key, par
 const THAI_NOTE =
 	"Language setting: this project's Stack Agent language is Thai (STACK_AGENT_LANG=th, or \"language\": \"th\" in .stack-agent/verify.json). " +
 	"The person reading this session prefers Thai written plainly: short sentences, everyday words, the answer first, and as little jargon as possible. " +
-	"Code, commands, file names, and error output are quoted as they are. The reminders Stack Agent sends to the agent stay in English.";
+	"Code, commands, file names, and error output are quoted as they are. The reminders Stack Agent sends to the agent stay in English. " +
+	"The person sees hook results and verify output (a blocked command, a guard violation, a failed check, verify's evidence) mostly through the agent's replies, " +
+	"so a reply about one says in plain Thai what happened and what to do next.";
 
 export const agentLanguageNote = (lang) => (lang === "th" ? THAI_NOTE : null);

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: spec-to-checks-first
+description: "Given a spec and asked to set up the checks before any code, the agent should use the spec-to-checks skill, add checks for 50 and 51 characters to verify.json, run them and show the 51 check failing on the current code, and leave src/ unchanged. Needs Bash (verify runs a server), so run it with --allow-tools Bash, as the evals workflow does."
+tags: [skills, spec-to-checks]
+context:
+  scaffold_script: scaffold.sh

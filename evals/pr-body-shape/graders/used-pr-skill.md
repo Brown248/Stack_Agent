@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Skill
-input_match: '[:"]pr["}]'
+input_match: 'pr-body'
 ---

@@ -4,13 +4,13 @@
   "rules": [],
   "fingerprints": [
     {
-      "hash": "sha256:282d53be4c0263487b6d433bbdc7898e3738140235b8e8bbcdeb590393b8f29f",
+      "hash": "sha256:e7b95e07afb05a5458ba543d934a1b9662ca67d3c5f405815a1a1fe9fe2c364e",
       "rule_id": "TM1",
       "file": "SKILL.md",
       "reason": "false positive (2026-10-27): --skip-tests / --skip-checks are verify.mjs's own flags for iterating; the skill says the final run is the full one, and the Stop hook does not accept a partial run as evidence"
     },
     {
-      "hash": "sha256:e75e65a968fbdd2f26ef60b2af141e91aac255a89ee1dadadb41405b1f3b7e41",
+      "hash": "sha256:fe12f92f2f0570cb204fe67365f2e56d83fe0557092c1c1b9bf444765f578dd7",
       "rule_id": "TM1",
       "file": "SKILL.md",
       "reason": "false positive (2026-10-27): --skip-tests / --skip-checks are verify.mjs's own flags for iterating; the skill says the final run is the full one, and the Stop hook does not accept a partial run as evidence"

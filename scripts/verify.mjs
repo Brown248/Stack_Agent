@@ -861,15 +861,16 @@ export async function runAgainst({ root, config, configRel = ".stack-agent/verif
 	}
 }
 
-function summarize(steps) {
+// one line per step in the reader's language (lib/cli-text.mjs); the repeat lines stay English for now
+function summarize(steps, lang = "en") {
 	return steps.map((s) => {
-		const mark = s.ok ? "PASS" : "FAIL";
+		const mark = say(lang, s.ok ? "verify.mark.pass" : "verify.mark.fail");
 		if (s.step === "against") {
 			const removed =
-				(s.removed?.length ? `\n  note: check(s) removed since ${s.ref}: ${s.removed.join(", ")}` : "") +
-				(s.changed?.length ? `\n  note: check(s) changed since ${s.ref} (run as new checks): ${s.changed.join(", ")}` : "");
-			if (s.skipped) return `SKIP against: ${s.skipped}${removed}`;
-			return (s.ok ? `PASS against ${s.ref}: ${s.detecting.join(", ")} fail(s) on the code before the change` : `FAIL against ${s.ref}: ${s.problems.join("; ")}`) + removed;
+				(s.removed?.length ? say(lang, "verify.against.removed", { ref: s.ref, list: s.removed.join(", ") }) : "") +
+				(s.changed?.length ? say(lang, "verify.against.changed", { ref: s.ref, list: s.changed.join(", ") }) : "");
+			if (s.skipped) return say(lang, "verify.against.skip", { reason: s.skipped }) + removed;
+			return (s.ok ? say(lang, "verify.against.pass", { ref: s.ref, list: s.detecting.join(", ") }) : say(lang, "verify.against.fail", { ref: s.ref, problems: s.problems.join("; ") })) + removed;
 		}
 		if (s.step === "repeat") {
 			const rate = `red in ${s.red} of ${s.runs} runs (${Math.round((100 * s.red) / s.runs)}%)`;
@@ -878,10 +879,17 @@ function summarize(steps) {
 			const shownRed = s.firstRed?.output ?? s.firstRed?.body;
 			return `${s.red ? "RED" : "PASS"} ${s.type === "tests" ? "tests" : `check ${s.name}`} x${s.runs}: ${s.request} -> ${rate}${odd}${why}${shownRed ? `\n  first red (run ${s.firstRed.run}):\n${shownRed}` : ""}`;
 		}
-		if (s.step === "tests") return `${mark} tests: ${s.command} (${s.signal ? `killed by ${s.signal}` : `exit ${s.exitCode}`}${s.timedOut ? ", timed out" : ""})${s.ok ? "" : "\n" + s.output}`;
-		if (s.step === "server") return `${mark} server: ${s.ok ? "ready" : s.reason}${s.ok || !s.log ? "" : "\n" + s.log}`;
-		if (s.type === "command") return `${mark} check ${s.name}: ${s.request} -> exit ${s.exitCode}${s.ok ? "" : " (" + s.problems.join("; ") + ")\n" + s.output}`;
-		return `${mark} check ${s.name}: ${s.request} -> ${s.status ?? "no response"}${s.ok ? "" : " (" + s.problems.join("; ") + ")"}`;
+		if (s.step === "tests")
+			return say(lang, "verify.tests", {
+				mark,
+				command: s.command,
+				how: s.signal ? say(lang, "verify.killed", { signal: s.signal }) : say(lang, "verify.exit", { code: s.exitCode }),
+				timedOut: s.timedOut ? say(lang, "verify.timedout") : "",
+				output: s.ok ? "" : "\n" + s.output,
+			});
+		if (s.step === "server") return say(lang, "verify.server", { mark, state: s.ok ? say(lang, "verify.server.ready") : s.reason, log: s.ok || !s.log ? "" : "\n" + s.log });
+		if (s.type === "command") return say(lang, "verify.check.command", { mark, name: s.name, request: s.request, code: s.exitCode, tail: s.ok ? "" : " (" + s.problems.join("; ") + ")\n" + s.output });
+		return say(lang, "verify.check.http", { mark, name: s.name, request: s.request, status: s.status ?? say(lang, "verify.noresponse"), tail: s.ok ? "" : " (" + s.problems.join("; ") + ")" });
 	});
 }
 
@@ -919,8 +927,8 @@ async function main(argv, opts = {}) {
 	const { record, file } = writeEvidence(root, config, steps, { full, flags, fingerprint: before, ignore: fingerprintOptions(config).ignore, changedByRun, against });
 	if (args.json) return { code: record.ok ? 0 : 1, text: JSON.stringify({ ...record, evidence: file }, null, 2) };
 	const scope = full ? "" : say(lang, "verify.partial", { flags: flags.join(" ") });
-	const wrote = changedByRun.length ? [`  note: this run changed ${changedByRun.slice(0, 5).join(", ")}${changedByRun.length > 5 ? ", ..." : ""}; gitignore files that tests or the server write`] : [];
-	return { code: record.ok ? 0 : 1, text: [...summarize(steps), ...wrote, say(lang, record.ok ? "verify.pass" : "verify.fail", { file, scope })].join("\n") };
+	const wrote = changedByRun.length ? [say(lang, "verify.wrote", { files: changedByRun.slice(0, 5).join(", ") + (changedByRun.length > 5 ? ", ..." : "") })] : [];
+	return { code: record.ok ? 0 : 1, text: [...summarize(steps, lang), ...wrote, say(lang, record.ok ? "verify.pass" : "verify.fail", { file, scope })].join("\n") };
 }
 
 // ---- --doctor: is this machine ready to run verify? Reads and looks; it runs no command and starts no server. ----

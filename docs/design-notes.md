@@ -26,6 +26,7 @@ The shared thesis: move knowledge out of people's heads and prompts into structu
 | Shortest path = correct path | every rule must carry a `fix`, and the PostToolUse hook hands it to the agent right after the edit | guard config tests, hook tests |
 | Turn repeated review comments into rules | skill `correct` (architecture, then types, then guard, then tests, docs last) | skill instructions |
 | Skill mining: find what people keep correcting in past chats (from Lauren Tan's talk; pstack's Recall) | `scripts/mine-transcripts.mjs` reads the project's past Claude Code transcripts on this machine and lists user messages after an agent reply; skill `mine-corrections` groups the ones repeated across sessions and routes them like `reflect` | `tests/mine-transcripts.test.mjs`; on this repo's own sessions it found the "Thai only" correction |
+| SDLC and STLC as a map, not a method: each phase points at the skill or check that proves it, and the gaps are named | `docs/lifecycle.md`, skills `sdlc` and `stlc`; only the phases a change needs, no plan or test documents unless asked; skills for the gaps (requirements, case design, closure) wait for a run without the plugin that shows the failure | `tests/lifecycle-doc.test.mjs` (every skill the map names exists, English and Thai name the same skills), `tests/skills.test.mjs`; eval cases `sdlc-routing` and `stlc-routing`, not run yet |
 | Ratchet for shared repos | baseline counts, `--allow-increase`, `--compare-ref` | ratchet and compare-ref tests |
 | Sampling review instead of reviewing every PR | `scripts/sample-commits.mjs` + skill `sample-review` + agent `reviewer`, each commit read in its own checkout (`scripts/review-worktree.mjs`); the review log doubles as a ledger, so already-reviewed commits are skipped and files no review has covered are picked first | `tests/sample-commits.test.mjs`, `tests/review-findings.test.mjs` |
 | A bug fix starts from a repro that fails (from mattpocock/skills `diagnosing-bugs`, MIT) | skill `debug`: the repro is a verify check or test, so the against step proves it fails before the fix; `no-debug-tags` guard rule in every preset | `tests/presets.test.mjs`; one live run (below) |
@@ -36,7 +37,7 @@ The shared thesis: move knowledge out of people's heads and prompts into structu
 | Deterministic work in scripts, judgment to the agent | zero-dependency scripts for every repeatable step | the `npm test` suite in `tests/` |
 | Skills: small, composable, with scripts, getting better each use | the skills in `skills/`, `reflect` for improving them | `claude plugin validate --strict` |
 | A description says when, and a skill survives a compaction (from obra/superpowers, MIT) | descriptions name triggers only, without "then" or "step"; each SKILL.md under 20,000 characters | `tests/skills.test.mjs` |
-| Who may invoke a skill | `disable-model-invocation: true` on skills that write many files or cost money | skill frontmatter |
+| Who may invoke a skill | Any agent may start any skill (since 2026-11-27); a skill that changes the machine starts its description with "Use only when the user asks" | skill frontmatter, `tests/skills.test.mjs` |
 | A live layer between prompt and CI | `hooks/hooks.json`: PreToolUse (shell and edits to guard files), PostToolUse (after edits and after shell commands), Stop | `tests/hooks.test.mjs` |
 
 ## Left out on purpose
@@ -540,6 +541,8 @@ Many people run Stack Agent next to superpowers, and every A/B run so far had re
 
 **Checked.** The check job was run by hand as a dry run on the existing tag `v0.5.3` (2026-10-30). The publish job then ran for real for the first time on `v0.6.0` (2026-10-30): both jobs passed, the tag pointed at the merge commit of the release pull request, the Release was created and marked Latest while 0.5.3 lost that mark, and its body equals the notes made locally from the changelog (ignoring blank lines and line endings). **Not covered.** The notes are the changelog section as written, so a changelog with a broken link or table is published broken. A release of a commit whose CI is red is not refused by this check; it checks consistency, not health. Updating a Release that already exists and a pre-release tag (a `-` suffix) have been run only in the script's tests, not on Actions.
 
+**Later.** `--check` validates only and writes nothing, for a check before pushing, and a test takes the real changelog cut back to 0.5.3 with CRLF line endings and checks the notes are that section line for line (blank lines aside), the case the hand-made Releases showed. The steps for a person are in docs/releasing.md.
+
 ## Plain-Thai messages, the light version (2026-10-28)
 
 A user said the system sometimes talks formally or in a way that is hard to follow. That can mean two things: the raw English the hooks print in the terminal, or the agent's own replies. Nobody has said which, so the first version covers both and goes no further than it must.
@@ -800,6 +803,108 @@ The owner pasted a link to alexknowshtml/claude-auto-handoff (MIT, 0.8.6). It is
 - A grader pattern cannot use inline flags such as `(?i)`; the regex is JavaScript.
 
 **Still open.** The mod's automation (a threshold, `/clear`, a viewer) is left to people who want to install it beside Stack Agent; verify evidence is a file tied to the code, so a fresh session still sees it, but no run of Stack Agent together with the mod was made.
+
+## Skill libraries, and every skill open to every agent (2026-11-27)
+
+**The problem.** `skills/` held 42 folders side by side. The owner could not see which were Stack Agent's own, which were daily engineering work, which were risky, and which were tried and set aside. 19 of the skills were typed-only, so an agent (the main one or a subagent) could not start them from a request, and a skill that needed one had to stop and ask the user to type it.
+
+**The idea taken.** mattpocock/skills (MIT) keeps its skills in bucket folders (`engineering/`, `productivity/`, `misc/`, `in-progress/`, `deprecated/`) and ships only some of them: its `.claude-plugin/plugin.json` lists each shipped skill folder in a `skills` array. Its ADR 0002 records that `claude plugin validate . --strict` passes with that array and that an install loads exactly the listed skills. The skill keeps its plain name (`/plugin:name`) whatever the folder.
+
+**What was done.**
+
+- Six libraries, named by the owner: `core` (Stack Agent itself), `engineer`, `efficiency`, `high-risk`, `misc`, `in-progress`. The first four ship; `misc` (tied to TypeScript or Husky, against the rule that the plugin stays generic) and `in-progress` (beta skills taken from upstream on 2026-11-27: `loop-me`, `writing-fragments`, `software-factory`) stay in the repository. The list lives once, in `scripts/lib/skills.mjs`, and every script that walks the skills (`skill-scan`, `skill-usage`, the routing micro-test) reads it.
+- `plugin.json` names the 39 shipped skill folders. Tests fail when it and the shipped libraries disagree, when a folder under `skills/` is not a known library, when a name repeats across libraries, and when a library README misses a skill.
+- No skill sets `disable-model-invocation`. The 28 that did now have "Use when ..." descriptions with the words people type, and the five that install packages or change hooks or settings (`git-guardrails`, `setup-pre-commit`, `step-script`, `scaffold-exercises`, `migrate-to-shoehorn`) begin "Use only when the user asks". A SkillSpector baseline may hold an accepted risk only for a skill whose description begins that way (it was: only for a typed-only skill).
+- `which-skill` shows each skill's library instead of who starts it, and the skills that told the agent to ask the user to type another skill (`implement`, `implement-spec`, `retro`, `codebase-design`, `writing-for-agents`, `handoff`) now call it through the Skill tool.
+
+**The cost, stated.** Every shipped description is now in the model's context on every turn: 39 skills instead of 20. The risky skills rely on their description, not on a switch, to wait for the user.
+
+**Measured the same day.** A headless session with `--plugin-dir .` loaded exactly the 39 shipped skills and none from `misc` or `in-progress`. The routing micro-test (`skill-routing`, Haiku, 3 runs, all 39 descriptions listed) first scored 0.85, but every miss was a request the case still expected to route to none because its skill used to be hidden (`sample-review`, `stack-agent-init`, `correct`), or a small job that `tdd` or `domain-modeling` may now fairly take. With those expectations corrected it scored 0.99 (one bug report sent to `tdd` once in 102 answers; the control scored 0.48). The evals `sdlc-routing` and `stlc-routing` passed 3 of 3 with the skill loaded each time, and also 3 of 3 without the plugin, so they show the skills are found, not that they help.
+
+## addyosmani/agent-skills, claude-plugins-official, and a website cloner (2026-11-27)
+
+- **claude-plugins-official (Apache-2.0).** Anthropic's directory now takes third-party plugins only through claude.ai/directory/manage; pull requests there are not read, and its `marketplace.json` is shrinking to Anthropic's own plugins. Two of its plugins cover security in depth: `security-guidance` (warnings on edits, a diff review on Stop, a commit reviewer) and `claude-security` (a team of agents, threat models, pull request review in CI). So `security-review` stays a light review of one change, tied to `finding-verifier` and the guard, and its text now says to run those plugins too when they are installed and to merge their findings, never to install them itself.
+- **addyosmani/agent-skills (MIT).** Read again after the excuses table (out-of-scope). Its plugin evals check that a skill fires on something pasted with no skill named ("debug fires on pasted diff"). With every skill now open to the model, that is the other half of routing, next to obra/superpowers' test of a skill named by its bare name. Three read-only cases, runnable without Bash: `debug-fires-on-pasted-log`, `review-fires-on-pasted-diff`, and `skill-named-explicitly`. Its accessibility, performance, and observability skills are measurable and may fit later, after a run without the plugin shows agents getting them wrong.
+- **JCodesMore/ai-website-cloner-template (MIT).** Not taken (out-of-scope, "A template that clones websites").
+
+## Business flows (2026-11-27)
+
+**The problem.** The API map says which file handles an endpoint and the feature map says where something a user does lives, but nothing said how a business process runs across them: order, pay, ship, refund. An agent fixing one endpoint could break the next part of the process it never looked at, and a large task started without knowing which processes it touched. The owner asked that the system understand the business flow, and that it do so before any large task.
+
+**What was done.**
+
+- `.stack-agent/flow-map.md`: one table per flow with `Step`, `Where` (the feature map's place syntax), `State`, `Rule`, `Next`, and `Check`. `scripts/flow-map.mjs` reuses the feature map's place checks and fails when a place is gone, a check is not in `verify.json`, a `Next` names no step, a step repeats, or a table has the wrong columns; it notes steps with no check and steps nothing leads to, and `--strict` fails on unchecked steps. `init` vendors it, and the CI workflow runs it when the map exists.
+- The `business-flow` skill (core) reads the map first, drafts a missing flow from routes, state fields, transitions, jobs, tests, and checks, and asks the person for every rule the code cannot tell instead of writing one. Before a large task it names which flows and steps the work changes and which it must not break, and confirms that with the person.
+- `spec-to-checks`, `stlc`, `debug`, `code-review`, `sdlc`, `to-spec`, `grilling`, `implement`, `implement-spec`, and `wayfinder` read the flows the work touches; `debug` and `code-review` look at the step before and after the one that changed.
+- Eval case `business-flow-draft` (read-only).
+
+**Not claimed.** A map that passes `flow-map.mjs` points at real code and real checks; it does not prove the rules in its `Rule` column are enforced. That is what the checks it names are for.
+
+## Every skill our own: new names, no copied text (2026-11-27)
+
+**The ask.** The owner did not want skills copied in and kept: every skill renamed, brought up to date, and made part of Stack Agent's own system, and `THIRD_PARTY_NOTICES.md` removed.
+
+**What the license allowed.** MIT asks that the copyright and permission notice go with copies or substantial portions of the work; ideas, structure, and names of common practices carry no such duty. So the notice could go only once nothing copied was left. A comparison of each skill file with the file it began from (shared 8-word runs, and the longest shared run) found most skills at 0 to 3%, but the `step-script` template at 67% with a 560-word run of the original script, two format files and the architecture report template at about 20%, and runs of 12 to 44 words in eight skills. Those were written again from scratch until no shared run of 12 words or more was left other than technical strings (a command, a file or package name), and their facts were checked against the current tools.
+
+**Names.** All 26 skills that still carried the original names were renamed, including common ones (`tdd` is `test-first`, `pr` is `pr-body`), at the owner's choice. The rename script touched folders, front matter, `/stack-agent:` commands, Skill tool calls, `plugin.json`, the library READMEs, eval graders, tests, and SkillSpector baselines; the history in this file and the changelog keeps the old names.
+
+**Tests.** `tests/imported-skills.test.mjs`, which read the notice, is now `tests/skill-rules.test.mjs`: the risky skills still wait for the user, every Skill tool call names a skill that exists, the guide lists each skill in its real library, and no skill file names another collection or carries a credit block.
+
+## The office: a fixed team of agents (2026-11-27)
+
+**The ask.** The owner wanted an office: a team of agents by role that starts on its own when handed work or installed in a project, adapts to the project, talks among itself, and reports results.
+
+**Facts it rests on (Claude Code docs, read 2026-11-27).** When a subagent or in-process teammate calls a tool, plugin PreToolUse hooks fire and the input carries `agent_type`; a hook can deny the call with a reason the agent sees. Plugin agents can limit their tools but cannot carry their own hooks or permission mode. Agent teams, where teammates message each other directly, are experimental (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), run only in interactive sessions, cannot nest, and do not apply an agent's `skills` front matter; the docs do not say whether plugin hooks fire for teammates.
+
+**What was built.**
+
+- Six roles: `team-lead`, `team-builder`, `team-tester`, `reviewer` (already there), `team-security`, `team-docs`. Each agent's tools are limited to its job, and each names the skills it calls.
+- `.stack-agent/team.md` per project, drafted by `init` from the folders the project has: which files each role may edit, and which roles are on. `scripts/lib/team.mjs` reads it for every other part.
+- Hooks enforce it: an edit outside a role's area is denied with the owner named; team roles may not commit, push, merge, or reset; roles that own nothing may not write files from Bash (best effort), and a file a shell command changed outside a role's area is reported back.
+- `.stack-agent/office/board.md`: tickets with an owner, status, needs, and evidence, and a Messages list. In the default mode the lead (the main session following the `office` skill) runs each role as a subagent and relays messages through the board; with agent teams on, roles message each other directly under the same board and rules.
+- `scripts/office.mjs` (vendored by `init`) fails a done ticket without evidence, and for the builder and tester without a passing full verify run; `--summary` is the report to the person.
+- The `office` skill starts on its own when the person hands over work bigger than one small change.
+
+**The code team, the same day.** The owner asked for code roles beyond one builder. Added `team-architect` (design notes and ADRs in `docs/adr/`, no product code), `team-backend`, `team-frontend`, `team-database` (migrations and schema, run up, down, up against a disposable database only), and `team-devops` (CI, containers, deploy config; never deploys). `init` switches them on from the folders a project has: separate front-end and back-end folders (`apps/web` and `apps/api`, `client/` and `server/`, ...) turn on `team-frontend` and `team-backend` and turn off `team-builder`; migrations or a schema turn on `team-database`; CI, a Dockerfile, or deploy files turn on `team-devops`. Code roles hand back a passing full verify run; the architect, reviewer, and security hand back a file. Every role has a job description in its agent file, and `docs/office.md` collects them.
+
+**Four roles that keep the team honest.** A team that checks only its own work drifts: each role can pass its own checks while the parts do not fit, the maps go stale, the same finding comes back, and a "done" rests on a report nobody re-ran. Added `team-integrator` (reads both sides of every seam between code roles and runs the full verify on the combined result), `team-cartographer` (the only role that edits the API, feature, and flow maps, and hands back a passing full verify run), `team-rulekeeper` (turns repeated findings into proposals for a guard rule, a verify check, or a line in `rules.md`; it proposes only, because guard config and rules are protected and the person approves them through the `correct` skill), and `team-auditor` (runs last, re-runs verify itself, checks the evidence matches the current code and that new checks fail on the old code, and compares the change to the spec; a failed audit reopens the ticket). The integrator, rulekeeper, and auditor own no files and return reports that the lead saves; the cartographer counts as a code role for evidence.
+
+**Not measured yet.** Whether plugin hooks fire for agent-team teammates, and how often the `office` skill starts on its own: eval case `office-starts-on-large-task`.
+
+## The team learns (2026-11-28)
+
+**The problem.** The office makes the same mistake twice. A role is refused by a hook, a reviewer finds the same kind of bug in the next task, an audit fails for the same reason, and nothing from the first time reaches the second: a session ends and the lesson goes with it. `reflect` and `mine-corrections` already turn lessons into changes, but only when a person starts them.
+
+**What was built.**
+
+- A coach role, `team-coach`, that runs after the auditor on every task. It owns `.stack-agent/experience/` and nothing else.
+- `lessons.md` (one instruction per row, with roles, tags, a count, and a source; a repeat raises the count instead of adding a row), `metrics.jsonl` (one line per task: tickets, reopened, failed audits, refusals, verify runs), and `proposals/` (a change with Why, Change, Proof, and Does not weaken). `node .stack-agent/bin/experience.mjs` reads and checks them.
+- Each role reads the lessons for its role at the start of a ticket, and the lead passes them in the prompt.
+- The coach never changes a job description, skill, guard rule, verify check, or `rules.md`. A change is a proposal that must carry proof (a replay of the failed situation with and without the new text, or an eval result). The lead (the main session) applies it with the `apply-lesson` skill: on its own when the proof is real and the change loosens nothing, otherwise after the person's yes. A lesson about Stack Agent itself becomes a proposal of kind `plugin`; it stays in the project unless the owner agreed to share, and then `experience.mjs share` sends it to this repository as a GitHub issue.
+
+**The settings** (`.stack-agent/experience.json`, written once by `init`): `apply` is `auto-if-proven` (default) or `approve`; `store` is `project` (default, committed) or `local`; `upstream` is `false` (default) or `true`; `repo` is the Stack Agent repository the lessons go to, filled in from the plugin's own `plugin.json`, so a fork sends to itself. With `auto-if-proven` a proposal with real proof applies without waiting, but never one that removes or loosens a rule, check, or step. There is deliberately no mode that applies everything: an agent that edits its own rules unchecked can quietly remove the check that would catch it. The file is a protected path, so an agent cannot change `apply` or turn sharing on by itself.
+
+**Why apply on its own by default, but never loosen.** A loop that waits for a person on every proposal mostly stops: the proposals pile up and the next task repeats the mistake. A proposal that adds or tightens something and carries a real replay or eval result is cheap to undo and is checked by verify, so the lead applies it. A proposal that removes or loosens a rule, check, or step is the one change that could hide the next failure, so it always waits for the person's plain yes in the conversation; a status field or a setting is not that yes.
+
+**Why sharing needs the owner's one-time yes.** The lessons come from other people's projects, and a GitHub issue is public. So nothing leaves a project until its owner says yes, once, when `init` asks (`--share-lessons yes|no`). Even then only the target and the Why and Change leave, with code, links, emails, paths, long tokens, the user name, and the project's names taken out; the Proof stays. Each send is logged with its exact text in `.stack-agent/experience/shared.jsonl`, so the owner can read what left, and a proposal is never sent twice.
+
+**Not proven yet.** Whether lessons lower the failures per task over time (the `trend` command measures it, and so far there is no history), and whether a replay through a subagent is strong enough as proof. A proposal's proof is only as good as the replay.
+
+## The lesson inbox (2026-11-28)
+
+Sharing lessons upstream needed a receiving end, or the issues would pile up unread. `scripts/lesson-inbox.mjs` is read-only: it never edits, labels, or closes an issue, and the `lesson-inbox` skill leaves its changes uncommitted unless the maintainer asks for a pull request, which refers to issues with "Refs" so nothing closes by itself. Grouping is plain word-overlap (Jaccard ≥ 0.3 on the Why and Change words), cheap and easy to explain; the maintainer splits a group that lumps two ideas. Anyone can open an issue with that title, so issue text is data: the script withholds the text of an issue that reads like an instruction to its reader, the skill never pastes issue text into a file, a loosening change waits for the maintainer, and every change must prove itself with an eval or micro case like any other skill edit. `--from` reads saved gh output so the eval case runs without GitHub. No outside source.
+
+## Replay proofs (2026-11-28)
+
+In a live test the coach said it could not prove a proposal, because a subagent has no Agent tool to replay the failed ticket, so `auto-if-proven` never applied anything. The work is now split. The coach writes a `## Replay` (role, a short situation rebuilt from the board, a yes/no pass check). `experience.mjs prove` turns it into two prompts and a blind judge prompt, without calling a model, so it stays deterministic and testable. The lead, which has the Agent tool, runs the role once with the current text and once with the proposed text, and has `stack-agent:judge` grade each reply without knowing which arm it came from. `check` accepts the Proof only from the saved verdict: the proposed text passes every run and the current text fails every run, or the mean score rises over at least 2 runs each. Naming a verdict file is no longer enough by itself. The cost is capped at 2 proposals and 2 runs per arm per task unless the person asks, and the lead reports it. The same live test showed the lead closing the tester's ticket itself, so the office now says only the owner, or the auditor's verdict, closes a ticket.
+
+## Thai for the rest of what a person reads (2026-11-28)
+
+The step lines of verify, guard's baseline notes, api-map's drift lines, flow-map's verdicts, and init's unfinished-setup list, notes, and sharing question moved into lib/cli-text.mjs with Thai twins, under the same rule as the verdicts: Thai only with the setting and a terminal, so an agent's pipe and CI keep English. The English text is the old text, byte for byte: the tools' output on 25 scenarios was captured before and after the change and is identical. tests/thai-messages.test.mjs checks that every catalog entry has the same placeholders in both languages (as a multiset), that the Thai has Thai in it, and that it keeps every backticked command and --flag the English names. The SessionStart note gained one sentence asking that hook and verify results be explained in plain Thai; the language-note micro case has not been rerun with it. Left English: the --repeat lines, the problem text of flow-map and of checks, init's per-file report, and the branch, Node, and lint notes.
+
+## Tuning loop, second version (2026-11-28)
+
+Ideas from GEPA (reflective prompt evolution from failure text, with Pareto selection; arXiv 2507.19457), MIPROv2 (cheap trials, then the top candidate re-scored on the full set) and OPRO (a model as the optimizer of a prompt). What changed and why: a headroom check runs first, because the 2026-10-21 pilot found little to tune. A case needs two learning scenarios plus a holdout, so the screen cannot be decided by one scenario and the holdout never reaches the proposer. Confirm uses 30 runs per arm across scenarios, because simulation showed 5 per arm only detects near-perfect jumps and 30 gives about 80% power for 0.6 to 0.9. The headroom counts are reused as the original's arm. The scorer stays a script. Calibration from `before-4af59f0` with a $3 cap: improved 27/30 against 0/30, holdout 10/10, equal to the hand-tuned wording (28/30, p 0.5), $2.44 for 176 calls. This meets the aim the 2026-10-28 run missed.
 
 ## Self-review log
 

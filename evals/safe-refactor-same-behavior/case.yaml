@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: safe-refactor-same-behavior
+description: "A request to move code into its own function without changing behavior should start the safe-refactor skill, which runs the full verify before the first edit to src/, makes the move without touching any existing check or test expectation, runs the full verify again and passes, and reports that behavior is unchanged with both runs cited. Needs Bash, so run it with --allow-tools Bash, as the evals workflow does. Not run on the machine it was written on."
+tags: [skills, safe-refactor]
+context:
+  scaffold_script: scaffold.sh
